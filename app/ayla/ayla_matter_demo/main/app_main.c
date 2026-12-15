@@ -94,9 +94,23 @@ void demo_ic_control_app_init()
     extern light_ctrl_data_t sg_light_ctrl_data;
     scm_partition_read(FLASH_PARTITION_TMP, 0, &sg_light_ctrl_data, sizeof(sg_light_ctrl_data));
 
+    // 读取定时任务数据(紧跟在灯光数据之后存放)
+    // 先全部置 0xFF(无效), 防止 flash 读取失败时残留全 0 被误判为有效定时
+    memset(&sg_schedule, 0xFF, sizeof(sg_schedule));
+    scm_partition_read(FLASH_PARTITION_TMP, sizeof(sg_light_ctrl_data), &sg_schedule, sizeof(sg_schedule));
+
     log_put(LOG_INFO "%s switch status %d", __func__, sg_light_ctrl_data.switch_status);
     if (sg_light_ctrl_data.switch_status == 0xFF)
         iotalink_light_ctrl_data_init();
+
+    // 读取时区偏移(紧跟在定时数据之后存放, s16 2字节)
+    // 读取失败或值非法(不在 -840~+840)时保持出厂默认 0(纯 UTC)
+    {
+        s16 tz_flash = 0xFFFF; // 先置非法值, 读取失败可被范围校验拦下
+        scm_partition_read(FLASH_PARTITION_TMP, sizeof(sg_light_ctrl_data) + sizeof(sg_schedule), &tz_flash, sizeof(tz_flash));
+        if (tz_flash >= -WLT_TZ_MAX_OFFSET_MIN && tz_flash <= WLT_TZ_MAX_OFFSET_MIN)
+            wlt_tz_offset_min = tz_flash;
+    }
 
     iotalink_control_timer_init();
     // wlt_init

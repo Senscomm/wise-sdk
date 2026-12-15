@@ -143,19 +143,19 @@ static enum adb_att_err adb_hyd_svc_write_cb(u16 conn, const struct adb_attr *at
 	uint32_t current_tick = osKernelGetTickCount();
 	uint32_t current_ms = current_tick * 1000 / osKernelGetTickFreq();
 	static  uint32_t last_time_ms;
-	// ¼ì²éÊÇ·ñÊ±¼ä¼ä¸ôÊÇ·ñÐ¡ÓÚ¹ýÂËãÐÖµ
+	// ï¿½ï¿½ï¿½ï¿½Ç·ï¿½Ê±ï¿½ï¿½ï¿½ï¿½ï¿½Ç·ï¿½Ð¡ï¿½Ú¹ï¿½ï¿½ï¿½ï¿½ï¿½Öµ
 	//int is_same_addr = !memcmp(event->disc.addr.val, scan_filter_ctx.last_addr.val, 6);
 	
 	if ((current_ms - last_time_ms) > 120)
 	{
 		//printf("(current_ms - last_time_ms ) == %d is small !!!\n",(current_ms - last_time_ms));
-		//·Åµ½iotalink_control´¦Àí	
+		//ï¿½Åµï¿½iotalink_controlï¿½ï¿½ï¿½ï¿½	
 		wlt_ble_app_control(buf,  length);
 		last_time_ms = current_ms;
 		return ADB_ATT_SUCCESS;
 	}
 
-	 // ¶ÌÊ±¼äÖØ¸´°ü£¬Ìø¹ý
+	 // ï¿½ï¿½Ê±ï¿½ï¿½ï¿½Ø¸ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
 
 
 	return ADB_ATT_SUCCESS;
@@ -179,6 +179,15 @@ static void adb_hyd_notify_demo(void)
 	// construct your own msg, notify to master or central
 	// al_bt_notify(hyd_notify_chr, (u8 *)msg, len);
 	// free(msg);
+}
+
+int adb_hyd_svc_send(u8 *buf, u16 length)
+{
+	int ret = 0;
+	if (hyd_notify_chr) {
+		ret = al_bt_notify(hyd_notify_chr, buf, length);
+	}
+	return ret;
 }
 
 static const struct adb_attr hyd_svc_table[] = {

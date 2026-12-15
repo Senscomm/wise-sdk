@@ -26,12 +26,12 @@ extern void wlt_led_pwm_set_duty(E_LED_PWM_CHANNEL ch, u8 duty);
 light_color_mode_e ws_light_color_mode;
 
 //实际输出数组数据 后面可改成动态申请！！！！
-u8 rgb_colorful_values[100+1][3] = { 0 };
+u8 rgb_colorful_values[36+1][3] = { 0 };
 
-u16  RGB_LED_NUM = 12;//灯珠数量--》app下发可调
+u16  RGB_LED_NUM = 36;//灯珠数量--》app下发可调
 //#define  RGB_LED_NUM  10 	//灯珠数量固定
 
-u16  RGB_LED_NUM_INCREASE= 30;//灯珠数量--》app下发可调 至少30
+u16  RGB_LED_NUM_INCREASE= 36;//灯珠数量--》app下发可调 至少30
 
 unsigned char magic_rate=50;
 unsigned char default_magic_rate=5;
@@ -325,24 +325,61 @@ void  rgbsingleColor(unsigned char r,unsigned short g,unsigned char b)
 //数组逐次循环后移
 void  Move_Back (void)
 {
-//	int RGB_LED_NUM= RGB_LED_NUM_INCREASE;
+// //	int RGB_LED_NUM= RGB_LED_NUM_INCREASE;
 	
-	unsigned char temp[3]={0};
-	unsigned char j;
-	temp[0]=rgb_colorful_values[RGB_LED_NUM-1][0];
-	temp[1]=rgb_colorful_values[RGB_LED_NUM-1][1];
-	temp[2]=rgb_colorful_values[RGB_LED_NUM-1][2];
+// 	unsigned char temp[3]={0};
+// 	unsigned char j;
+// 	temp[0]=rgb_colorful_values[RGB_LED_NUM-1][0];
+// 	temp[1]=rgb_colorful_values[RGB_LED_NUM-1][1];
+// 	temp[2]=rgb_colorful_values[RGB_LED_NUM-1][2];
 	
-	for (j = RGB_LED_NUM-1; j>0 ; j--)
-	{
+// 	for (j = RGB_LED_NUM-1; j>0 ; j--)
+// 	{
 		
-		rgb_colorful_values[j][0] =rgb_colorful_values[j-1][0] ;
-		rgb_colorful_values[j][1] =rgb_colorful_values[j-1][1] ;
-		rgb_colorful_values[j][2] =rgb_colorful_values[j-1][2] ;
-	}
-	rgb_colorful_values[0][0]=temp[0];
-	rgb_colorful_values[0][1]=temp[1];
-	rgb_colorful_values[0][2]=temp[2];
+// 		rgb_colorful_values[j][0] =rgb_colorful_values[j-1][0] ;
+// 		rgb_colorful_values[j][1] =rgb_colorful_values[j-1][1] ;
+// 		rgb_colorful_values[j][2] =rgb_colorful_values[j-1][2] ;
+// 	}
+// 	rgb_colorful_values[0][0]=temp[0];
+// 	rgb_colorful_values[0][1]=temp[1];
+// 	rgb_colorful_values[0][2]=temp[2];
+
+	unsigned char temp[3*3] = {0};  // 缓存最前面3个点
+    unsigned char j;
+
+    // 先保存 0,1,2 这3个点的RGB
+    temp[0] = rgb_colorful_values[0][0];
+    temp[1] = rgb_colorful_values[0][1];
+    temp[2] = rgb_colorful_values[0][2];
+
+    temp[3] = rgb_colorful_values[1][0];
+    temp[4] = rgb_colorful_values[1][1];
+    temp[5] = rgb_colorful_values[1][2];
+
+    temp[6] = rgb_colorful_values[2][0];
+    temp[7] = rgb_colorful_values[2][1];
+    temp[8] = rgb_colorful_values[2][2];
+
+    // 整体向前（左）搬移：j从0开始，拿 j+3 的值覆盖 j
+    for (j = 0; j < RGB_LED_NUM - 3; j++)
+    {
+        rgb_colorful_values[j][0] = rgb_colorful_values[j+3][0];
+        rgb_colorful_values[j][1] = rgb_colorful_values[j+3][1];
+        rgb_colorful_values[j][2] = rgb_colorful_values[j+3][2];
+    }
+
+    // 前面移出的3个点，补到灯带尾部
+    rgb_colorful_values[RGB_LED_NUM - 3][0] = temp[0];
+    rgb_colorful_values[RGB_LED_NUM - 3][1] = temp[1];
+    rgb_colorful_values[RGB_LED_NUM - 3][2] = temp[2];
+
+    rgb_colorful_values[RGB_LED_NUM - 2][0] = temp[3];
+    rgb_colorful_values[RGB_LED_NUM - 2][1] = temp[4];
+    rgb_colorful_values[RGB_LED_NUM - 2][2] = temp[5];
+
+    rgb_colorful_values[RGB_LED_NUM - 1][0] = temp[6];
+    rgb_colorful_values[RGB_LED_NUM - 1][1] = temp[7];
+    rgb_colorful_values[RGB_LED_NUM - 1][2] = temp[8];
 }
 
  //在  下标x后 插入某值rgb    ，其他值后移
@@ -1175,295 +1212,197 @@ void  iotalink_magic_scene_relax(int segment ,int    local_change_mode)
 //场景1：日出
 void wlt_mode_sunup(void)
 {
-	static u32 step_count = 0;
-	u16 current_hue;
-	u8 current_saturation, current_value;
-	u32 progress;
-	int i;
-	
+	static uint16_t step_bright = 0;
+	static uint16_t step_color = 0;
+
+	uint32_t total = 80;
+
 	// 检查是否是新下发的指令
 	if (scene_reset_flag) {
-		step_count = 0;
+		step_bright = 0;
+		step_color = 0;
 		scene_reset_flag = false;
 	}
-	
-	// 计算当前进度 (0-100%)，总步数100步，约10秒
-	progress = step_count;
-	if (progress > 100) {
-		progress = 100;
-		// 达到最亮后静止，不再循环
+
+	if(step_bright <= 255)
+	{
+		uint8_t r = (uint8_t)((uint32_t)255 * step_bright / 255);
+		uint8_t g = (uint8_t)((uint32_t)51 * step_bright / 255);
+		uint8_t b = (uint8_t)((uint32_t)0 * step_bright / 255);
+
+		for(uint8_t i = 0; i < RGB_LED_NUM; i++)
+		{
+			rgb_colorful_buffer_set(i, r, g, b);
+		}
+
+		step_bright++;
+	}else{
+		if(step_color <= total)
+		{
+			uint8_t r = (uint8_t)( 255*(total-step_color)/total + 255*step_color/total );
+			uint8_t g = (uint8_t)( 51*(total-step_color)/total + 255*step_color/total );
+			uint8_t b = (uint8_t)( 0*(total-step_color)/total + 255*step_color/total );
+
+			for(uint8_t i = 0; i < RGB_LED_NUM; i++)
+			{
+				rgb_colorful_buffer_set(i, r, g, b);
+			}
+
+			step_color++;
+		}
 	}
-	
-	// 颜色变化：红色(0°) -> 黄色(60°) -> 白色(饱和度0)
-	// 前50%进度：红色->黄色 (色相0->60)
-	// 后50%进度：黄色->白色 (饱和度100->0)
-	if (progress <= 50) {
-		current_hue = (progress * 60) / 50; // 0 -> 60
-		current_saturation = 100;
-	} else {
-		current_hue = 60;
-		current_saturation = 100 - ((progress - 50) * 100) / 50; // 100 -> 0
-	}
-	
-	// 亮度变化：10% -> 100%
-	current_value = 10 + (progress * 90) / 100; // 10 -> 100
-	
-	// 将所有LED设置为相同颜色
-	for (i = 0; i < RGB_LED_NUM; i++) {
-		hsv_to_rgb(&sr[i], &sg[i], &sb[i], current_hue, current_saturation, current_value);
-		rgb_colorful_buffer_set(i, sr[i], sg[i], sb[i]);
-	}
-	
-	// 同步输出RGB值
+
 	rgb_value_sync();
-	
-	// 延时约100ms，总时间10秒（100步 * 100ms = 10秒）
-	iotalink_rgb_relax_1(10);
-	
-	// 增加步数（达到100后不再重置，保持最亮状态）
-	if (step_count < 100) {
-		step_count++;
-	}
+	wlt_ms_delay(magic_rate/5+10);
+
 }
 
 //场景2：日落
 void wlt_mode_sundown(void)
 {
-	static u32 step_count = 0;
-	u16 current_hue;
-	u8 current_saturation, current_value;
-	u32 progress;
-	int i;
-	
+	static uint16_t step_color = 0;
+	static uint16_t step_bright = 0;
+
+	uint32_t total = 80;
+	const uint8_t r_min = 50;  //红光下限50，不再继续降低
+
 	// 检查是否是新下发的指令
 	if (scene_reset_flag) {
-		step_count = 0;
+		step_color = 0;
+		step_bright = 0;
 		scene_reset_flag = false;
 	}
-	
-	// 计算当前进度 (0-100%)，总步数100步，约10秒
-	progress = step_count;
-	if (progress > 100) {
-		progress = 100;
-		// 达到最暗后静止，不再循环
+
+	uint8_t r,g,b;
+
+	if(step_color <= total)
+	{
+		// 第一阶段：白光(255,255,255) 过渡到最大亮度橙色(255,51,0)
+		r = (uint8_t)( 255*(total-step_color)/total + 255*step_color/total );
+		g = (uint8_t)( 255*(total-step_color)/total + 51*step_color/total );
+		b = (uint8_t)( 255*(total-step_color)/total +  0*step_color/total );
+
+		for(uint8_t i = 0; i < RGB_LED_NUM; i++)
+		{
+			rgb_colorful_buffer_set(i, r, g, b);
+		}
+
+		step_color++;
+	}else{
+		//第二阶段：橙色从最亮逐步变暗，红光最低限制到 r_min=50
+		if(step_bright <= 255)
+		{
+			uint8_t r = (uint8_t)((uint32_t)255 * (255-step_bright) / 255);
+			if(r < r_min)
+			{
+				r = r_min;
+			}
+			g = (uint8_t)((uint32_t)r * 51U / 255U);
+			b = 0;
+
+			for(uint8_t i = 0; i < RGB_LED_NUM; i++)
+			{
+				rgb_colorful_buffer_set(i, r, g, b);
+			}
+
+			step_bright++;
+		}
+
 	}
-	
-	// 颜色变化：白色(饱和度0) -> 黄色(60°) -> 红色(0°)
-	// 前50%进度：白色->黄色 (饱和度0->100)
-	// 后50%进度：黄色->红色 (色相60->0)
-	if (progress <= 50) {
-		current_hue = 60;
-		current_saturation = (progress * 100) / 50; // 0 -> 100
-	} else {
-		current_hue = 60 - ((progress - 50) * 60) / 50; // 60 -> 0
-		current_saturation = 100;
-	}
-	
-	// 亮度变化：100% -> 10%
-	current_value = 100 - (progress * 90) / 100; // 100 -> 10
-	
-	// 将所有LED设置为相同颜色
-	for (i = 0; i < RGB_LED_NUM; i++) {
-		hsv_to_rgb(&sr[i], &sg[i], &sb[i], current_hue, current_saturation, current_value);
-		rgb_colorful_buffer_set(i, sr[i], sg[i], sb[i]);
-	}
-	
-	// 同步输出RGB值
+
 	rgb_value_sync();
-	
-	// 延时约100ms，总时间10秒（100步 * 100ms = 10秒）
-	iotalink_rgb_relax_1(10);
-	
-	// 增加步数（达到100后不再重置，保持最暗状态）
-	if (step_count < 100) {
-		step_count++;
-	}
+	wlt_ms_delay(magic_rate/5+10);
 }
 
 
 //场景3：生日
 void wlt_birthday(void)
 {
-    static u32 step_count = 0;
-    static bool is_initialized = false;     // 标记是否已初始化选中的灯珠
-    static bool is_transition = false;      // 标记是否进入颜色过渡阶段
-    static u8 selected_leds[8] = {0};       // 存储选中的8颗灯珠索引
-    static u16 start_hues[8] = {0};         // 存储初始颜色色相
-    u16 current_hue;
-    u8 current_saturation = 100;
-    u8 current_value = 100;
-    u32 progress;
-    int i, j;
-    
-    // 检查是否是新下发的指令，需要重置状态
-    if (scene_reset_flag) {
-        step_count = 0;
-        is_initialized = false;
-        is_transition = false;
-        scene_reset_flag = false;
-    }
-    
-    // 计算当前进度 (0-100)，总步数100步，约10秒（每步100ms）
-    progress = step_count;
-    
-    // 第一阶段（0-19步）：随机选择8颗灯珠并设置随机颜色，保持2秒
-    if (!is_initialized) {
-        // 只在第一次初始化时随机选择灯珠
-        if (step_count == 0) {
-            // 生成0-11的随机序列
-            u8 temp_leds[12] = {0,1,2,3,4,5,6,7,8,9,10,11};
-            
-            // Fisher-Yates 洗牌算法打乱顺序
-            for (i = 11; i > 0; i--) {
-                j = rand() % (i + 1);
-                u8 temp = temp_leds[i];
-                temp_leds[i] = temp_leds[j];
-                temp_leds[j] = temp;
-            }
-            
-            // 选择前8颗作为本次显示的灯珠，并设置随机颜色
-            for (i = 0; i < 8; i++) {
-                selected_leds[i] = temp_leds[i];
-                start_hues[i] = rand() % 360;  // 随机色相 0-359
-                
-                // 设置选中灯珠的颜色
-                hsv_to_rgb(&sr[selected_leds[i]], &sg[selected_leds[i]], &sb[selected_leds[i]], 
-                          start_hues[i], current_saturation, current_value);
-                rgb_colorful_buffer_set(selected_leds[i], sr[selected_leds[i]], sg[selected_leds[i]], sb[selected_leds[i]]);
-            }
-            
-            // 关闭其他4颗灯珠
-            for (i = 0; i < RGB_LED_NUM; i++) {
-                bool is_selected = false;
-                for (j = 0; j < 8; j++) {
-                    if (i == selected_leds[j]) {
-                        is_selected = true;
-                        break;
-                    }
-                }
-                if (!is_selected) {
-                    rgb_colorful_buffer_set(i, 0, 0, 0);
-                }
-            }
-            
-            is_initialized = true;
-        } else {
-            // 在保持阶段（0-19步），保持颜色不变，只同步输出
-            rgb_value_sync();
-            iotalink_rgb_relax_1(10);
-            step_count++;
-            return;
-        }
-    }
-    
-    // 第二阶段（20-99步）：8颗灯珠颜色逐渐过渡到绿色，持续8秒
-    if (!is_transition && step_count >= 20) {
-        is_transition = true;
-    }
-    
-    if (is_transition) {
-        const u16 target_hue = 120;  // 绿色的色相
-        
-        // 计算过渡进度 (0-80步)
-        u32 transition_step = step_count - 20;
-        if (transition_step > 80) {
-            transition_step = 80;
-        }
-        
-        // 对8颗选中的灯珠进行颜色过渡
-        for (i = 0; i < 8; i++) {
-            // 计算当前色相：从起始色相线性过渡到120（绿色）
-            int hue_diff = target_hue - start_hues[i];
-            
-            // 处理色相差值的环绕问题（确保走最短路径）
-            if (hue_diff > 180) {
-                hue_diff -= 360;
-            } else if (hue_diff < -180) {
-                hue_diff += 360;
-            }
-            
-            // 线性插值计算当前色相
-            int interpolated_hue = start_hues[i] + (hue_diff * (int)transition_step) / 80;
-            
-            // 确保色相值在0-359范围内
-            while (interpolated_hue < 0) {
-                interpolated_hue += 360;
-            }
-            while (interpolated_hue >= 360) {
-                interpolated_hue -= 360;
-            }
-            
-            current_hue = (u16)interpolated_hue;
-            
-            // 更新RGB值
-            hsv_to_rgb(&sr[selected_leds[i]], &sg[selected_leds[i]], &sb[selected_leds[i]], 
-                      current_hue, current_saturation, current_value);
-            rgb_colorful_buffer_set(selected_leds[i], sr[selected_leds[i]], sg[selected_leds[i]], sb[selected_leds[i]]);
-        }
-    }
-    
-    // 同步输出RGB值
-    rgb_value_sync();
-    
-    // 延时约100ms
-    iotalink_rgb_relax_1(10);
-    
-    // 增加步数
-    step_count++;
-    
-    // 完成一个周期（100步 = 10秒）后重置
-    if (step_count >= 100) {
-        step_count = 0;
-        is_initialized = false;
-        is_transition = false;
-    }
+	const uint8_t BLOCK_LEN    = 5;
+    const uint8_t MIN_BLOCK    = 3;
+    const uint8_t MAX_BLOCK    = 5;
+
+	//全部熄灭缓存
+	for(uint8_t i = 0; i < RGB_LED_NUM; i++)
+	{
+		rgb_colorful_buffer_set(i, 0, 0, 0);
+	}
+
+	uint8_t block_cnt = (rand() % (MAX_BLOCK - MIN_BLOCK + 1)) + MIN_BLOCK;
+
+	for(uint8_t n = 0; n < block_cnt; n++)
+	{
+		// H：0~359，S=100，V=100
+		uint16_t h360 = rand() % 360;
+		uint8_t s = 100;
+		uint8_t v = 100;
+
+		uint8_t r,g,b;
+		//调用你提供接口
+		hsv_to_rgb(&r, &g, &b, h360, s, v);
+
+		uint8_t pos_max = RGB_LED_NUM - BLOCK_LEN;
+		uint8_t pos = rand() % (pos_max + 1);
+
+		rgb_colorful_buffer_set(pos,     r, g, b);
+		rgb_colorful_buffer_set(pos + 1, r, g, b);
+		rgb_colorful_buffer_set(pos + 2, r, g, b);
+		rgb_colorful_buffer_set(pos + 3, r, g, b);
+		rgb_colorful_buffer_set(pos + 4, r, g, b);
+	}
+
+	rgb_value_sync();
+
+	wlt_ms_delay(magic_rate / 5 + 40);
 }
 
 
 //场景4：烛光
 void wlt_candlelight(void)
 {
-    static u32 step_count = 0;
-    static bool increasing = true;
-    u16 current_hue;
-    u8 current_saturation, current_value;
-    u32 progress;
-    int i;
-    
-    // 黄色固定值
-    current_hue = 60;
-    current_saturation = 100;
-    
-    // 控制亮度变化方向
-    if (increasing) {
-        // 亮度从10%增加到100%
-        current_value = 10 + (step_count * 90) / 50; // 10 -> 100
-        if (step_count >= 50) {
-            increasing = false;
-        }
-    } else {
-        // 亮度从100%减少到10%
-        current_value = 100 - ((step_count - 50) * 90) / 50; // 100 -> 10
-        if (step_count >= 100) {
-            increasing = true;
-            step_count = 0;
-        }
-    }
-    
-    // 将所有LED设置为相同颜色
-    for (i = 0; i < RGB_LED_NUM; i++) {
-        hsv_to_rgb(&sr[i], &sg[i], &sb[i], current_hue, current_saturation, current_value);
-        rgb_colorful_buffer_set(i, sr[i], sg[i], sb[i]);
-    }
-    
-    // 同步输出RGB值
-    rgb_value_sync();
-    
-    // 延时约100ms，总时间10秒（100步 * 100ms = 10秒）
-    iotalink_rgb_relax_1(10);
-    
-    // 增加步数
-    step_count++;
+	static uint16_t step_bright = 0;
+	static uint8_t progress = 0;
+
+	if(0 == progress)
+	{
+		if(255 == step_bright)
+		{
+			progress = 1;
+		}
+
+		uint8_t r = (uint8_t)((uint32_t)255 * step_bright / 255);
+		uint8_t g = (uint8_t)((uint32_t)51 * step_bright / 255);
+		uint8_t b = (uint8_t)((uint32_t)0 * step_bright / 255);
+
+		for(uint8_t i = 0; i < RGB_LED_NUM; i++)
+		{
+			rgb_colorful_buffer_set(i, r, g, b);
+		}
+		if(step_bright < 255)
+			step_bright += 5;
+	}else{
+
+		if(0 == step_bright)
+		{
+			progress = 0;
+		}
+		
+		uint8_t r = (uint8_t)((uint32_t)255 * step_bright / 255);
+		uint8_t g = (uint8_t)((uint32_t)51 * step_bright / 255);
+		uint8_t b = (uint8_t)((uint32_t)0 * step_bright / 255);
+
+		for(uint8_t i = 0; i < RGB_LED_NUM; i++)
+		{
+			rgb_colorful_buffer_set(i, r, g, b);
+		}
+
+		if(step_bright > 0)
+			step_bright -= 5;
+	}
+
+	rgb_value_sync();
+	wlt_ms_delay(magic_rate/20+1);
+   
 }
 
 
@@ -1471,7 +1410,7 @@ void wlt_candlelight(void)
 void  colorful_firework(void)
 {
 
-	int RGB_LED_NUM=13*2;
+	int RGB_LED_NUM=36;
 	
 	unsigned char i ,j,loop;  
 
@@ -1506,7 +1445,7 @@ void  colorful_firework(void)
 		index_colorful_buffer_Move_Pre(RGB_LED_NUM/2,RGB_LED_NUM, r,g, b );
 		index_colorful_buffer_Move_Back(0,RGB_LED_NUM/2, r,	g, b );
 		rgb_value_sync();
-		wlt_ms_delay(default_magic_rate*12);
+		wlt_ms_delay(default_magic_rate*10);
 	}
 //爆炸    @#@#@**@**#**@#*@#**#@
 //随机亮点及颜色DISCO
@@ -1530,46 +1469,112 @@ void  colorful_firework(void)
 	
 }
 
+//========================================
+
+#define BLOCK_COUNT         5
+#define BLOCK_LEN           6
+#define MOVE_STEP           1
+
+typedef struct
+{
+    int16_t y;             //色块起始y坐标
+    int16_t hue;
+	uint8_t active;
+    uint8_t dir;           // 1向上；0向下
+    uint8_t loop_cnt;      //往复循环计数
+}MoveBlock_t;
+
+static MoveBlock_t blk[BLOCK_COUNT];
+
 
 //场景6：聚会
 void  wlt_juhui(void)
 {
-    static u32 last_change_time = 0;
-    u16 random_hue;
-    u8 saturation = 100; // 最大饱和度
-    u8 brightness = 100; // 最大亮度
-    int i;
-    
-    // 检查是否是新下发的指令
-    if (scene_reset_flag) {
-        last_change_time = 0;
+	if(scene_reset_flag)
+    {
+        for(uint8_t i = 0; i < BLOCK_COUNT; i++)
+        {
+            blk[i].active = 1;
+            blk[i].y = rand() % (RGB_LED_NUM - BLOCK_LEN);
+            blk[i].hue = rand() % 360;
+            blk[i].dir = 1;      //初始向上移动
+            blk[i].loop_cnt = 0;
+        }
         scene_reset_flag = false;
     }
-    
-    // 获取当前时间
-    u32 current_time = sys_jiffies();
-    
-    // 每2秒切换一次颜色
-    if (current_time - last_change_time >= 200 || last_change_time == 0) {
-        // 为每颗灯珠随机生成颜色
-        for (i = 0; i < RGB_LED_NUM; i++) {
-            // 生成随机色相 (0-359°)
-            random_hue = rand() % 360;
-            
-            // 转换为RGB并设置到对应灯珠
-            hsv_to_rgb(&sr[i], &sg[i], &sb[i], random_hue, saturation, brightness);
-            rgb_colorful_buffer_set(i, sr[i], sg[i], sb[i]);
-        }
-        
-        // 更新最后一次颜色变化时间
-        last_change_time = current_time;
+
+    //清除整帧缓存
+    for(uint8_t i = 0; i < RGB_LED_NUM; i++)
+    {
+        rgb_colorful_buffer_set(i, 0, 0, 0);
     }
-    
-    // 同步输出RGB值
+
+    uint8_t need_regen = 0;
+
+    //更新每一个色块
+    for(uint8_t i = 0; i < BLOCK_COUNT; i++)
+    {
+        if(!blk[i].active) continue;
+
+        //移动
+        if(blk[i].dir == 1)
+        {
+            blk[i].y -= MOVE_STEP;
+            //碰到顶部边界
+            if(blk[i].y <= 0)
+            {
+                blk[i].y = 0;
+                blk[i].dir = 0;
+                blk[i].loop_cnt++;
+                if(blk[i].loop_cnt >=15)
+                {
+                    need_regen = 1;
+                }
+            }
+        }
+        else
+        {
+            blk[i].y += MOVE_STEP;
+            //碰到底部边界
+            if( (blk[i].y + BLOCK_LEN) >= RGB_LED_NUM )
+            {
+                blk[i].y = RGB_LED_NUM - BLOCK_LEN;
+                blk[i].dir = 1;
+                blk[i].loop_cnt++;
+                if(blk[i].loop_cnt >=15)
+                {
+                    need_regen = 1;
+                }
+            }
+        }
+
+        //绘制色块：长度BLOCK_LEN=6
+        unsigned char r,g,b;
+        hsv_to_rgb(&r, &g, &b, blk[i].hue, 100, 100);
+        for(uint8_t off = 0; off < BLOCK_LEN; off++)
+        {
+            int16_t pos = blk[i].y + off;
+            if(pos >=0 && pos < RGB_LED_NUM)
+            {
+                rgb_colorful_buffer_set((uint8_t)pos, r, g, b);
+            }
+        }
+    }
+
+    //循环3次全部完成，重新生成一组色块
+    if(need_regen)
+    {
+        for(uint8_t i = 0; i < BLOCK_COUNT; i++)
+        {
+            blk[i].y = rand() % (RGB_LED_NUM - BLOCK_LEN);
+            blk[i].hue = rand() % 360;
+            blk[i].dir = 1;
+            blk[i].loop_cnt = 0;
+        }
+    }
+
     rgb_value_sync();
-    
-    // 延时约100ms（与其他场景保持一致的循环间隔）
-    iotalink_rgb_relax_1(10);
+    wlt_ms_delay(magic_rate / 5 + 20);
 }
 
 
@@ -1632,266 +1637,629 @@ void  wlt_yuehui(void)
     step_count++;
 }
 
+//=============================================
+
+
+typedef struct {
+    uint8_t y;                  //y坐标
+    uint8_t fadingIn;              // 0=淡入,1=保持,2=淡出,3=等待
+	uint8_t active;
+	uint8_t triggered;
+	uint16_t hue;
+	int16_t brightness;
+	uint8_t timer;
+	uint8_t holdCounter;
+    uint8_t waitCounter;
+    uint8_t startDelay;
+	// uint8_t r,g,b;
+} animation_effect_t;
+
+#define MAX_ANIMATION     20
+#define OFFSET_START      0
+animation_effect_t        effects[MAX_ANIMATION];
+
+//---------------------模式8 星空（随机闪）-------------------------------------/
+#define STAR_COUNT      10
+#define BASE_BLUE       60
+#define FADE_STEP       5
+#define HOLD_FRAMES     25
+#define MIN_DIST_Y      3        //星星之间Y轴最小间隔，至少隔3个点
+
+#define stars(i)           effects[OFFSET_START + i]
+
+//一维：检查y位置是否与其他星星距离足够远，去掉浮点sqrt
+static int is_pos_available(uint8_t new_y, int exclude_idx)
+{
+    for(int i = 0; i < STAR_COUNT; i++)
+    {
+        if(i == exclude_idx) continue;
+        if(stars(i).fadingIn == 3) continue;
+
+        int diff = abs((int)new_y - (int)stars(i).y);
+        if(diff < MIN_DIST_Y)
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 
 //模式8：星空（随机闪）
 void star_twinkle( void )
 {
-	static u32 step_count = 0;
-	static u32 last_star_update = 0;
-	static u8 star_positions[2] = {0, 1};
-	static u8 star_hues[2] = {0, 0};
-	static u8 star_saturations[2] = {100, 100};
-	static u8 star_values[2] = {100, 100};
-	u8 i;
-	u16 bg_hue = 220;        // 蓝色色相
-	u8 bg_saturation = 80;   // 高饱和度蓝色
-	u8 bg_value = 8;        // 低亮度背景
-	u8 twinkle_value = 100;  // 闪烁时最大亮度
+    if(scene_reset_flag)
+    {
+        for (int i = 0; i < STAR_COUNT; i++)
+        {
+            uint8_t try_y;
 
-	// 检查是否是新下发的指令
-	if (scene_reset_flag) {
-		step_count = 0;
-		last_star_update = 0;
-		scene_reset_flag = false;
-	}
+            int attempts = 0;
+			do
+			{
+				try_y = rand() % RGB_LED_NUM;
+				attempts++;
+			} while(!is_pos_available(try_y, i) && attempts < 50);
+            
+            stars(i).y = try_y;
+            stars(i).brightness = 0;
+            stars(i).fadingIn = 0;
+            stars(i).holdCounter = 0;
+            stars(i).waitCounter = 0;
+            stars(i).startDelay = (uint8_t)(i * 15);
+        }
+        scene_reset_flag = false;
+    }
 
-	// 每1秒更新一次闪烁灯珠（约10个step_count，假设每个step约100ms）
-	if (step_count - last_star_update >= 10) {
-		// 随机选择2个不同位置的灯珠进行闪烁
-		star_positions[0] = step_count % 12;  // 位置1
-		star_positions[1] = (step_count + 6) % 12;  // 位置2，与位置1相隔约半圈
+    //更新星星状态机
+    for (int i = 0; i < STAR_COUNT; i++)
+    {
+        if (stars(i).startDelay > 0)
+        {
+            stars(i).startDelay--;
+            continue;
+        }
 
-		// 随机生成闪烁灯珠的颜色（色相在0-360之间随机）
-		star_hues[0] = (u8)(step_count * 37) % 256;  // 随机色相
-		star_hues[1] = (u8)(step_count * 53 + 128) % 256;
+        switch (stars(i).fadingIn)
+        {
+            case 0: //淡入
+                stars(i).brightness += FADE_STEP;
+                if (stars(i).brightness >= 255)
+                {
+                    stars(i).brightness = 255;
+                    stars(i).fadingIn = 1;
+                    stars(i).holdCounter = HOLD_FRAMES + (rand() % 15);
+                }
+                break;
+            case 1: //保持
+                stars(i).holdCounter--;
+                if (stars(i).holdCounter <= 0)
+                {
+                    stars(i).fadingIn = 2;
+                }
+                break;
+            case 2: //淡出
+                stars(i).brightness -= FADE_STEP;
+                if (stars(i).brightness <= 0)
+                {
+                    stars(i).brightness = 0;
+                    stars(i).fadingIn = 3;
+                    stars(i).waitCounter = 20 + (rand() % 40);
+                }
+                break;
+            case 3: //等待，分配新y位置
+                stars(i).waitCounter--;
+                if (stars(i).waitCounter <= 0)
+                {
+                    uint8_t new_y;
+                    int attempts = 0;
+                    do
+                    {
+                        new_y = rand() % RGB_LED_NUM;
+                        attempts++;
+                    } while(!is_pos_available(new_y, i) && attempts < 50);
 
-		// 闪烁灯珠为最大亮度和饱和度
-		star_saturations[0] = 100;
-		star_saturations[1] = 100;
-		star_values[0] = 100;
-		star_values[1] = 100;
+                    stars(i).y = new_y;
+                    stars(i).fadingIn = 0;
+                    stars(i).brightness = 0;
+                    stars(i).holdCounter = 0;
+                }
+                break;
 
-		last_star_update = step_count;
-	}
+            default:
+                break;
+        }
+    }
 
-	// 设置所有灯珠为夜空背景色
-	for (i = 0; i < 12; i++) {
-		hsv_to_rgb(&sr[i], &sg[i], &sb[i], bg_hue, bg_saturation, bg_value);
-	}
+    //填充深蓝色背景
+    for(uint8_t y = 0; y < RGB_LED_NUM; y++)
+    {
+        rgb_colorful_buffer_set(y, 0, 0, BASE_BLUE);
+    }
 
-	// 将闪烁灯珠设置为高亮随机颜色
-	for (i = 0; i < 2; i++) {
-		hsv_to_rgb(&sr[star_positions[i]], &sg[star_positions[i]], &sb[star_positions[i]],
-		           star_hues[i], star_saturations[i], twinkle_value);
-	}
+    //绘制星星
+    for (int i = 0; i < STAR_COUNT; i++)
+    {
+        if (stars(i).startDelay > 0) continue;
+        if (stars(i).fadingIn == 3) continue;
 
-	// 输出RGB值
-	for (i = 0; i < 12; i++) {
-		rgb_colorful_buffer_set(i, sr[i], sg[i], sb[i]);
-	}
-	rgb_value_sync();
+        int16_t br = stars(i).brightness;
+        if (br < 10) continue;
 
-	// 延时约100ms
-	iotalink_rgb_relax_1(10);
+        rgb_colorful_buffer_set(stars(i).y, (uint8_t)br, (uint8_t)br, (uint8_t)br);
+    }
 
-	// 增加步数
-	step_count++;
+    rgb_value_sync();
+    wlt_ms_delay(magic_rate / 10 + 10);
+
 }
 
+//-----------------------------------------------------------------
+#define romance(i)           effects[OFFSET_START + i]
+
+#define GROUP_COUNT      10
+#define FADE_STEP        5
+#define HOLD_FRAMES      25
+#define MIN_GROUP_DIST_Y 4        //两组起始Y最小间隔
+#define GROUP_LED_CNT    3        //每组连续3个LED
+
+//检查新起始y位置是否和其他星组保持足够距离
+static int group_pos_available(uint8_t start_y, int exclude_idx)
+{
+    for(int i = 0; i < GROUP_COUNT; i++)
+    {
+        if(i == exclude_idx) continue;
+        if(romance(i).fadingIn == 3) continue;
+
+        int diff = abs((int)start_y - (int)romance(i).y);
+        if(diff < MIN_GROUP_DIST_Y)
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
 
 //模式9：浪漫
 void wlt_romance(void)
 {
-	static u32 step_count = 0;
-	static u8 twinkle_positions[3] = {0, 4, 8};  // 3颗闪烁灯珠位置
-	static u8 twinkle_colors[3] = {0, 0, 0};     // 0=红色, 1=蓝色
-	static u32 last_pos_update = 0;              // 上次位置更新时间
-	u8 i;
-	u16 bg_hue = 275;          // 紫色色相（约275°为纯紫色）
-	u8 bg_saturation = 100;   // 紫色饱和度（最大）
-	u8 bg_value;              // 背景亮度（呼吸效果）
-	u8 twinkle_hue;           // 闪烁灯珠色相
-	u8 twinkle_value;         // 闪烁灯珠亮度（呼吸效果）
+	if(scene_reset_flag)
+    {
+        for (int i = 0; i < GROUP_COUNT; i++)
+        {
+            uint8_t try_start_y;
+            int attempts = 0;
+            do
+            {
+                try_start_y = rand() % (RGB_LED_NUM - GROUP_LED_CNT);
+                attempts++;
+            } while(!group_pos_available(try_start_y, i) && attempts < 50);
+            
+            romance(i).y = try_start_y;
+            romance(i).brightness = 0;
+            romance(i).fadingIn = 0;
+            romance(i).holdCounter = 0;
+            romance(i).waitCounter = 0;
+            romance(i).startDelay = (uint8_t)(i * 12);
+            romance(i).hue = rand() % 360;
+            romance(i).active = 1;
+            romance(i).triggered = 0;
+            romance(i).timer = 0;
+        }
+        scene_reset_flag = false;
+    }
 
-	// 检查是否是新下发的指令
-	if (scene_reset_flag) {
-		step_count = 0;
-		last_pos_update = 0;
-		// 初始化背景色
-		bg_value = 70;  // 初始亮度设置为中间值
-		for (i = 0; i < 12; i++) {
-			hsv_to_rgb(&sr_bk[i], &sg_bk[i], &sb_bk[i], bg_hue, bg_saturation, bg_value);
-		}
-		scene_reset_flag = false;
-	}
+    //更新星组状态机
+    for (int i = 0; i < GROUP_COUNT; i++)
+    {
+        if (romance(i).startDelay > 0)
+        {
+            romance(i).startDelay--;
+            continue;
+        }
 
-	// 呼吸灯效果：亮度在40%-100%之间周期性变化
-	// 使用正弦波效果，每3200步完成一个周期（约320秒），呼吸极慢
-	bg_value = 40 + (u8)(30 * (1 + sin(step_count * 0.0019625f)));
+        switch (romance(i).fadingIn)
+        {
+            case 0: //淡入
+                romance(i).brightness += FADE_STEP;
+                if (romance(i).brightness >= 255)
+                {
+                    romance(i).brightness = 255;
+                    romance(i).fadingIn = 1;
+                    romance(i).holdCounter = HOLD_FRAMES + (rand() % 15);
+                }
+                break;
+            case 1: //保持
+                romance(i).holdCounter--;
+                if (romance(i).holdCounter <= 0)
+                {
+                    romance(i).fadingIn = 2;
+                }
+                break;
+            case 2: //淡出
+                romance(i).brightness -= FADE_STEP;
+                if (romance(i).brightness <= 0)
+                {
+                    romance(i).brightness = 0;
+                    romance(i).fadingIn = 3;
+                    romance(i).waitCounter = 20 + (rand() % 40);
+                }
+                break;
+            case 3: //等待，分配新起始y + 新随机色相
+                romance(i).waitCounter--;
+                if (romance(i).waitCounter <= 0)
+                {
+                    uint8_t new_start_y;
+                    int attempts = 0;
+                    do
+                    {
+                        new_start_y = rand() % (RGB_LED_NUM - GROUP_LED_CNT);
+						attempts++;
+                    } while(!group_pos_available(new_start_y, i) && attempts < 50);
 
-	// 设置所有灯珠为紫色背景（带呼吸效果）
-	for (i = 0; i < 12; i++) {
-		hsv_to_rgb(&sr[i], &sg[i], &sb[i], bg_hue, bg_saturation, bg_value);
-	}
+                    romance(i).y = new_start_y;
+                    romance(i).hue = rand() % 360;
+                    romance(i).fadingIn = 0;
+                    romance(i).brightness = 0;
+                    romance(i).holdCounter = 0;
+                }
+                break;
 
-	// 每隔约100步（10秒）更新一次闪烁灯珠的位置（减慢一倍）
-	if (step_count - last_pos_update >= 100) {
-		for (i = 0; i < 3; i++) {
-			// 随机位置（0-11）
-			twinkle_positions[i] = (u8)((step_count * 7 + i * 17) % 12);
-			// 随机颜色（红色0°或蓝色240°）
-			twinkle_colors[i] = ((step_count * 13 + i * 23) % 2);
-		}
-		last_pos_update = step_count;
-	}
+            default:
+                break;
+        }
+    }
 
-	// 闪烁灯珠也带呼吸效果，与背景同步但可能稍有相位差
-	twinkle_value = 50 + (u8)(25 * (1 + sin((step_count + i * 30) * 0.0019625f)));
+    //1.填充粉色背景 R=255 G=0 B=100
+    for(uint8_t y = 0; y < RGB_LED_NUM; y++)
+    {
+        rgb_colorful_buffer_set(y, 255, 0, 100);
+    }
 
-	// 将3颗闪烁灯珠设置为红色或蓝色（高亮度带呼吸）
-	for (i = 0; i < 3; i++) {
-		if (twinkle_colors[i] == 0) {
-			twinkle_hue = 0;     // 红色
-		} else {
-			twinkle_hue = 240;   // 蓝色
-		}
-		hsv_to_rgb(&sr[twinkle_positions[i]], &sg[twinkle_positions[i]], &sb[twinkle_positions[i]],
-		           twinkle_hue, 100, twinkle_value);
-	}
+    //2.绘制每组连续3个LED，Alpha透明叠加，直接使用固定背景，不再调用rgb_colorful_buffer_get
+    uint8_t r_star,g_star,b_star;
+    const uint8_t bgR = 255;
+    const uint8_t bgG = 0;
+    const uint8_t bgB = 100;
 
-	// 使用过渡函数实现极平滑的颜色变化，步数增加到50以获得极慢的过渡效果
-	iotalink_rgb_relax_1(50);
+    for (int i = 0; i < GROUP_COUNT; i++)
+    {
+        if (romance(i).startDelay > 0) continue;
+        if (romance(i).fadingIn == 3) continue;
 
-	// 增加步数
-	step_count++;
+        int16_t br = romance(i).brightness;
+        if (br < 8) continue;
+
+        // H转RGB，S=255 V=255
+        hsv_to_rgb(&r_star, &g_star, &b_star, romance(i).hue, 100, 100);
+
+        for(uint8_t off = 0; off < GROUP_LED_CNT; off++)
+        {
+            uint8_t pos = romance(i).y + off;
+
+            //Alpha透明叠加：背景固定R255 G0 B100
+            uint16_t newR = bgR + ((uint16_t)r_star * br)/255;
+            uint16_t newG = bgG + ((uint16_t)g_star * br)/255;
+            uint16_t newB = bgB + ((uint16_t)b_star * br)/255;
+
+            if(newR>255) newR=255;
+            if(newG>255) newG=255;
+            if(newB>255) newB=255;
+
+            rgb_colorful_buffer_set(pos, (uint8_t)newR, (uint8_t)newG, (uint8_t)newB);
+        }
+    }
+
+    rgb_value_sync();
+    wlt_ms_delay(magic_rate / 20 + 2);
 }
 
 
 //模式10：迪斯科
+// 逻辑：
+// 1.随机生成一组颜色，S=100, V=100
+// 2.底部、顶部各连续3点同色，相向而行，每次步进3点，跑2个循环
+// 3.跑完2循环后整灯快速闪3下
+// 4.重复1~3
 void  wlt_disco_mode(void)
 {
-	unsigned char i ,j,loop;
-	 unsigned char r, g, b;
+	uint16_t i, k;
+    static uint8_t state;       // 0:生成颜色 1:移动阶段 2:闪烁阶段
+    static uint16_t hue;
+    static uint8_t r, g, b;
+    static int16_t headBot;
+    static int16_t headTop;
+    static uint8_t moveLoopCnt;
+    static uint8_t flashCnt;
+    static bool flashOn;
 
-     hsv_s_t ss = 100;
-	 hsv_s_t sv = 100;
-	 static char  num[6]={  0,1,5,6,7,8};  // 6个闪烁灯珠位置
-	 hsv_s_t sh2[6]={0,    25,   50,  0,   100,125};  // 6个颜色值
+    //场景复位
+    if(scene_reset_flag)
+    {
+        scene_reset_flag = 0;
+        state = 0;
+        moveLoopCnt = 0;
+        flashCnt = 0;
+        flashOn = false;
+    }
 
-	 singleColor(0, 0, 0);//清空
-	 rgb_value_sync();
+    switch(state)
+    {
+        case 0:
+        {
+            //随机色相 S=100 V=100
+            hue = rand() % 360;
+            hsv_to_rgb(&r, &g, &b, hue, 100, 100);
+            headBot = 0;
+            headTop = RGB_LED_NUM - 1;
+            moveLoopCnt = 0;
+            state = 1;
+            break;
+        }
+        case 1:
+        {
+            //清空缓冲区
+            for(i = 0; i < RGB_LED_NUM; i++)
+            {
+                rgb_colorful_buffer_set(i, 0, 0, 0);
+            }
 
-	for (loop = 0; loop<15; loop++)
-	{
-		for (i =0 ; i <6; i++)  // 循环6次，只闪烁6颗灯珠
-		{
-			if (LOCAL_MAGIC_MODE==0||sg_light_ctrl_data.magicunit!=10)return ;
+            //底部连续3点
+            for(k = 0; k < 3; k++)
+            {
+                int16_t p = headBot + k;
+                if(p >= 0 && p < RGB_LED_NUM)
+                {
+                    rgb_colorful_buffer_set((uint16_t)p, r, g, b);
+                }
+            }
+            //顶部连续3点
+            for(k = 0; k < 3; k++)
+            {
+                int16_t p = headTop - k;
+                if(p >= 0 && p < RGB_LED_NUM)
+                {
+                    rgb_colorful_buffer_set((uint16_t)p, r, g, b);
+                }
+            }
 
-			hsv_to_rgb(&r, &g, &b,sh2[i],100, 100);	//转化	sh[i]
-			rgb_colorful_buffer_set(num[i], r,	g, b ); //写入当前点rgb
-			//下一次随机亮点及颜色
-			num[i] = rand()%RGB_LED_NUM;
-			sh2[i] = rand()%360;
-	  	}
-		 rgb_value_sync();//闪一次
-		 wlt_ms_delay(30+magic_rate*2);
-		 singleColor(0, 0, 0);//清空
-	}
+            rgb_value_sync();
+            wlt_ms_delay(magic_rate / 10 + 1);
+
+            //步进+3 / -3
+            headBot += 3;
+            headTop -= 3;
+
+            //一轮走完：两头全部跑出灯带
+            if(headBot >= RGB_LED_NUM && headTop < 0)
+            {
+                moveLoopCnt++;
+                if(moveLoopCnt >= 2)
+                {
+                    flashCnt = 0;
+                    flashOn = true;
+                    state = 2;
+                }
+                else
+                {
+                    headBot = 0;
+                    headTop = RGB_LED_NUM - 1;
+                }
+            }
+            break;
+        }
+        case 2:
+        {
+            if(flashOn)
+            {
+                for(i = 0; i < RGB_LED_NUM; i++)
+                {
+                    rgb_colorful_buffer_set(i, r, g, b);
+                }
+            }
+            else
+            {
+                for(i = 0; i < RGB_LED_NUM; i++)
+                {
+                    rgb_colorful_buffer_set(i, 0, 0, 0);
+                }
+            }
+            rgb_value_sync();
+            wlt_ms_delay(magic_rate / 12 + 1);
+            flashOn = !flashOn;
+
+            if(!flashOn)
+            {
+                flashCnt++;
+                if(flashCnt >= 3)
+                {
+                    state = 0;
+                }
+            }
+            break;
+        }
+    }
 }
 
 //模式11 ： 跳变彩虹     		用中间变量  sr sb sg
 void  colorful_rainbow_run(void)
 {
-	int i,j;
-	static u16 sh[] = {0,30,60,90,120,150,180,210,240,270,300,330,360};
+	static uint16_t hue_offset = 0;  //彩虹色相偏移，用来滚动
 
-	for (i=0;i<RGB_LED_NUM;i++)
-	{
-		
-		sh[i]=sh[i]-20;//+5 观感向前（下） 调整大小可更改跳变感
-		if (sh[i]>=360)sh[i]=360;
-		hsv_to_rgb(&sr[i], &sg[i], &sb[i], sh[i], 100, 100);
-		rgb_colorful_buffer_set(i, sr[i],	sg[i], sb[i]); //写入当前点rgb
+    if(scene_reset_flag)
+    {
+        hue_offset = 0;
+        scene_reset_flag = false;
+    }
 
-   }
-	rgb_value_sync();//
+    // 逐点生成彩虹，色相随y位置渐变，hue_offset反向，彩带向下移动
+    for(uint8_t y = 0; y < RGB_LED_NUM; y++)
+    {
+        // 把 +hue_offset 改成 -hue_offset，取模360实现反向滚动
+        uint16_t h = ( (uint16_t)y * 360 / RGB_LED_NUM - hue_offset + 360 ) % 360;
+        uint8_t r,g,b;
+        // S=100, V=100
+        hsv_to_rgb(&r, &g, &b, h, 100, 100);
+        rgb_colorful_buffer_set(y, r, g, b);
+    }
+
+    hue_offset = (hue_offset + 6) % 360;
+
+    rgb_value_sync();
+    wlt_ms_delay(magic_rate / 20 + 1);
+}
+
+//---------------------------------------------------
+#define SEG        12
+#define PER        3
+
+// 颜色序列：红 黑 黄 黑 蓝 黑 白 黑 粉 黑
+const uint8_t segColor[10][3] = {
+  {255,   0,   0},
+  {0,     0,   0},
+  {255, 220,   0},
+  {0,     0,   0},
+  {0,    80, 255},
+  {0,     0,   0},
+  {255, 255, 255},
+  {0,     0,   0},
+  {255, 100, 180},
+  {0,     0,   0}
+};
+
+// 获取映射后的RGB颜色
+static void getMappedColor(int8_t offset, uint8_t seg, uint8_t *r, uint8_t *g, uint8_t *b)
+{
+  int idx = seg - offset;
+  idx = idx % 10;
+  if(idx < 0) idx += 10;
+  *r = segColor[(uint8_t)idx][0];
+  *g = segColor[(uint8_t)idx][1];
+  *b = segColor[(uint8_t)idx][2];
 }
 
 //模式13：圣诞夜
 void wlt_Christmas_mode(void)
 {
-	unsigned char i;
-	unsigned char r, g, b;
-	static u8 current_mode = 0;  // 0=第一段慢闪, 1=第二段快移
-	static u32 mode0_count = 0;  // 第一段计数器
-	static u32 step_count = 0;   // 第二段计数器（用于计算移动位置）
-	static char num[8] = {0, 1, 3, 5, 6, 7, 9, 10};  // 8个闪烁灯珠位置
-	static hsv_s_t sh2[8] = {0, 25, 50, 0, 100, 125, 150, 175};  // 8个颜色值
+	// 颜色带偏移
+	static int8_t colorOffset = 0;
+	// 状态：0=向上跳闪, 1=向下跳闪, 2=向上流动, 3=向下流动
+	static uint8_t state = 0;
+	static uint8_t step  = 0;
+	static uint8_t repeat = 0;
 
-	// 检查是否是新下发的指令
-	if (scene_reset_flag || LOCAL_MAGIC_MODE == 0 || sg_light_ctrl_data.magicunit != 13) {
-		mode0_count = 0;
-		step_count = 0;
-		current_mode = 0;
-		scene_reset_flag = false;
-		return;
-	}
+    uint8_t r,g,b;
 
-	if (current_mode == 0) {
-		// 第一段：5秒慢速闪烁，8颗灯珠同时亮
-		// 延时500ms，约10次调用达到5秒
+    //场景复位
+    if(scene_reset_flag)
+    {
+        scene_reset_flag = 0;
+        colorOffset = 0;
+        state = 0;
+        step = 0;
+        repeat = 0;
+    }
 
-		// 清空所有灯珠
-		singleColor(0, 0, 0);
+    if (state == 0)
+    {
+        //向上跳闪，整体上移一段，5次
+        for (uint8_t s = 0; s < SEG; s++)
+        {
+            getMappedColor(colorOffset, s, &r, &g, &b);
+            for (uint8_t k = 0; k < PER; k++)
+            {
+                rgb_colorful_buffer_set(s * PER + k, r, g, b);
+            }
+        }
+        step++;
+        if (step >= 1)
+        {
+            step = 0;
+            colorOffset++;
+            repeat++;
+            if (repeat >= 5)
+            {
+                repeat = 0;
+                state = 1;
+            }
+        }
+    }
+    else if (state == 1)
+    {
+        //向下跳闪，整体下移一段，5次
+        for (uint8_t s = 0; s < SEG; s++)
+        {
+            getMappedColor(colorOffset, s, &r, &g, &b);
+            for (uint8_t k = 0; k < PER; k++)
+            {
+                rgb_colorful_buffer_set(s * PER + k, r, g, b);
+            }
+        }
+        step++;
+        if (step >= 1)
+        {
+            step = 0;
+            colorOffset--;
+            repeat++;
+            if (repeat >= 5)
+            {
+                repeat = 0;
+                state = 2;
+            }
+        }
+    }
+    else if (state == 2)
+    {
+        //向上流动，整组颜色一起上移，5次
+        for (uint8_t s = 0; s < SEG; s++)
+        {
+            getMappedColor(colorOffset, s, &r, &g, &b);
+            for (uint8_t k = 0; k < PER; k++)
+            {
+                rgb_colorful_buffer_set(s * PER + k, r, g, b);
+            }
+        }
+        step++;
+        if (step >= 2)
+        {
+            step = 0;
+            colorOffset++;
+            repeat++;
+            if (repeat >= 5)
+            {
+                repeat = 0;
+                state = 3;
+            }
+        }
+    }
+    else if (state == 3)
+    {
+        //向下流动，整组颜色一起下移，5次
+        for (uint8_t s = 0; s < SEG; s++)
+        {
+            getMappedColor(colorOffset, s, &r, &g, &b);
+            for (uint8_t k = 0; k < PER; k++)
+            {
+                rgb_colorful_buffer_set(s * PER + k, r, g, b);
+            }
+        }
+        step++;
+        if (step >= 2)
+        {
+            step = 0;
+            colorOffset--;
+            repeat++;
+            if (repeat >= 5)
+            {
+                repeat = 0;
+                state = 0;
+            }
+        }
+    }
 
-		// 同时点亮8颗灯珠
-		for (i = 0; i < 8; i++) {
-			hsv_to_rgb(&r, &g, &b, sh2[i], 100, 100);
-			rgb_colorful_buffer_set(num[i], r, g, b);
+	rgb_value_sync();
+    wlt_ms_delay(magic_rate / 20 + 40);
 
-			// 缓慢更新位置和颜色
-			num[i] = (num[i] + 1) % RGB_LED_NUM;
-			sh2[i] = (sh2[i] + 10) % 360;
-		}
-		rgb_value_sync();
-		wlt_ms_delay(500);  // 500ms延时，速度很慢
-
-		mode0_count++;
-
-		// 5秒后切换到第二阶段（约10次 × 500ms = 5秒）
-		if (mode0_count >= 10) {
-			current_mode = 1;
-			mode0_count = 0;
-		}
-
-	} else {
-		// 第二段：5秒快速向上移动
-		// 延时2ms，约500次调用达到5秒
-
-		// 清空所有灯珠
-		singleColor(0, 0, 0);
-
-		// 向上移动效果
-		for (i = 0; i < 8; i++) {
-			// 计算向上移动的位置
-			u8 move_pos = (i * 2 + 12 - (step_count % 12)) % RGB_LED_NUM;
-			hsv_to_rgb(&r, &g, &b, sh2[i], 100, 100);
-			rgb_colorful_buffer_set(move_pos, r, g, b);
-
-			// 更新颜色
-			sh2[i] = (sh2[i] + 30) % 360;
-		}
-		rgb_value_sync();
-		wlt_ms_delay(2);  // 2ms延时，速度非常快
-
-		step_count++;
-
-		// 5秒后切换回第一阶段（约90次调用）
-		if (step_count >= 90) {
-			current_mode = 0;
-			step_count = 0;
-		}
-	}
 }
 
 
@@ -1922,105 +2290,139 @@ void  colorful_meteor_init(void)
 //模式14：流水
 void wlt_runningwater_mode(void)
 {
-    static unsigned int step = 0;
-    unsigned char r, g, b;
-    int i;
-    
-    // 确保灯珠数量为12
-    const int total_leds = 12;
-    
-    // 蓝色渐变亮度数组：从暗到亮再到暗，形成流动的波浪效果
-    const unsigned char brightness_gradient[12] = {30, 60, 90, 120, 150, 180, 210, 240, 210, 180, 150, 120};
-    
-    // 计算当前流水位置偏移
-    int offset = step % total_leds;
-    
-    // 渲染流水效果
-    for (i = 0; i < total_leds; i++) {
-        // 检查是否需要退出
-        if (LOCAL_MAGIC_MODE==0||sg_light_ctrl_data.magicunit!=14)return;
-        
-        // 计算当前灯珠对应的渐变位置（实现流动效果）
-        int gradient_pos = (i + offset) % total_leds;
-        
-        // 获取当前位置的亮度
-        unsigned char brightness = brightness_gradient[gradient_pos];
-        
-        // 设置蓝色渐变效果
-        r = 0;              // 红色分量为0
-        g = 0;              // 绿色分量为0
-        b = brightness;     // 蓝色分量为渐变亮度
-        
+	static uint16_t shift = 0;
+
+   if(scene_reset_flag)
+    {
+        shift = 0;
+        //清屏
+        for(uint8_t y = 0; y < RGB_LED_NUM; y++)
+        {
+            rgb_colorful_buffer_set(y, 0, 0, 0);
+        }
+        scene_reset_flag = false;
+    }
+
+    //清空缓冲区
+    for(uint8_t y = 0; y < RGB_LED_NUM; y++)
+    {
+        rgb_colorful_buffer_set(y, 0, 0, 0);
+    }
+
+    for(uint8_t i = 0; i < RGB_LED_NUM; i++)
+    {
+        int16_t basePos = i - shift;
+        if(basePos < 0)
+        {
+            basePos += RGB_LED_NUM;
+        }
+
+        uint8_t brightness = 0;
+        uint8_t r,g,b;
+
+        if(basePos >= 0 && basePos < 12)
+        {
+            //蓝色段 1~12点
+            uint8_t p = basePos;
+            if(p < 6)
+                brightness = p * (255 / 6);
+            else
+                brightness = (11 - p) * (255 / 6);
+            r = 0;
+            g = 0;
+            b = brightness;
+        }
+        else if(basePos >= 12 && basePos < 24)
+        {
+            //青色段 13~24点
+            uint8_t p = basePos - 12;
+            if(p < 6)
+                brightness = p * (255 / 6);
+            else
+                brightness = (11 - p) * (255 / 6);
+            r = 0;
+            g = brightness;
+            b = brightness;
+        }
+        else
+        {
+            //白色段 25~36点
+            uint8_t p = basePos - 24;
+            if(p < 6)
+                brightness = p * (255 / 6);
+            else
+                brightness = (11 - p) * (255 / 6);
+            r = brightness;
+            g = brightness;
+            b = brightness;
+        }
+
         rgb_colorful_buffer_set(i, r, g, b);
     }
-    
-    // 输出数据
+
+    shift = (shift + 1) % RGB_LED_NUM;
+
     rgb_value_sync();
-    
-    // 控制流水速度
-    wlt_ms_delay(100 + (magic_rate / 10));
-    
-    // 更新步骤
-    step++;
+    wlt_ms_delay(magic_rate / 20 + 5);
 }
 
-//模式20：炫彩 - 彩虹从左到右平滑流动
+//-------------------------------------------------------
+//炫彩分段向上流动，6点一段，颜色：红、绿、蓝、橙、紫、粉、白
+#define SEG_LEN         6
+#define COLOR_CNT       7
+
+typedef struct{
+    uint8_t r,g,b;
+}RGB_t;
+const RGB_t colorTable[COLOR_CNT] = {
+    {255,0,0},    //红
+    {0,255,0},    //绿
+    {0,0,255},    //蓝
+    {255,128,0},  //橙
+    {128,0,255},  //紫
+    {255,0,128},  //粉
+    {255,255,255} //白
+};
+
+//模式20：炫彩 
 void wlt_Colorful_mode(void)
 {
-	u8 i;
-	static u32 step_count = 0;
-	// 彩虹色相偏移量，实现从左到右平滑移动
-	static u16 hue_offset = 0;
-	// 亮度呼吸相位（0-99），用查表避免浮点跳变
-	static u8 breath_phase = 0;
-	// 预计算呼吸亮度表：breath_table[t] = 70 + 30*sin(2π*t/100)，t∈[0,99]
-	// 修正：首尾值相同(70)，避免跳变闪烁
-	static const u8 breath_table[100] = {
-		70,72,75,78,81,83,85,87,90,92,
-		94,96,98,99,100,100,100,100,99,98,
-		97,95,93,91,89,87,85,83,81,79,
-		76,74,71,69,66,63,60,58,55,52,
-		50,48,45,43,41,40,40,40,40,41,
-		42,44,46,48,50,52,55,58,60,63,
-		66,69,71,74,76,79,81,83,85,87,
-		89,91,93,95,97,98,99,100,100,100,
-		100,99,98,97,95,93,91,89,87,85,
-		83,81,79,76,74,71,69,66,63,60
-	};
+	static uint16_t shift = 0;
+	
+	if(scene_reset_flag)
+    {
+        shift = 0;
+        //清屏
+        for(uint8_t y = 0; y < RGB_LED_NUM; y++)
+        {
+            rgb_colorful_buffer_set(y, 0, 0, 0);
+        }
+        scene_reset_flag = false;
+    }
 
-	// 检查新指令
-	if (scene_reset_flag || LOCAL_MAGIC_MODE == 0 || sg_light_ctrl_data.magicunit != 20) {
-		step_count = 0;
-		hue_offset = 0;
-		breath_phase = 0;
-		scene_reset_flag = false;
-		return;
-	}
+    //清空缓冲区
+    for(uint8_t y = 0; y < RGB_LED_NUM; y++)
+    {
+        rgb_colorful_buffer_set(y, 0, 0, 0);
+    }
 
-	// 色相偏移量递增（加快1.5倍速度），实现从右到左平滑流动
-	hue_offset = (hue_offset + 3) % 360;
+    for(uint8_t i = 0; i < RGB_LED_NUM; i++)
+    {
+        int16_t srcPos = i - shift;
+        if(srcPos < 0)
+        {
+            srcPos += RGB_LED_NUM;
+        }
+        uint8_t segId = srcPos / SEG_LEN;
+        uint8_t colorIdx = segId % COLOR_CNT;
+        RGB_t color = colorTable[colorIdx];
+        rgb_colorful_buffer_set(i, color.r, color.g, color.b);
+    }
 
-	// 亮度呼吸：查表法，完全平滑无跳变
-	u8 brightness = breath_table[breath_phase];
-	breath_phase = (breath_phase + 1) % 100;
+    shift = (shift + 1) % RGB_LED_NUM;
 
-	// 计算每颗灯珠的色相：基于位置 + 偏移量，相邻灯珠之间色相差60°
-	for (i = 0; i < 12; i++) {
-		// 色相 = 基础位置(i*60) - 偏移量，形成从右到左流动的彩虹
-		u16 hue = (i * 60 + 360 - hue_offset) % 360;
-
-		// 直接设置灯珠
-		u8 r, g, b;
-		hsv_to_rgb(&r, &g, &b, hue, 100, brightness);
-		rgb_colorful_buffer_set(i, r, g, b);
-	}
-
-	rgb_value_sync();
-
-	// 延时约100ms（不调用 relax 系列）
-	wlt_ms_delay(100);
-
-	step_count++;
+    rgb_value_sync();
+    wlt_ms_delay(magic_rate / 20 + 5);
 }
 
 
@@ -2050,7 +2452,7 @@ void wlt_gentle_mode(void)
 	// 12颗灯珠颜色完全相同，亮度100%
 	u8 r, g, b;
 	hsv_to_rgb(&r, &g, &b, hue, 100, 100);
-	for (i = 0; i < 12; i++) {
+	for (i = 0; i < RGB_LED_NUM; i++) {
 		rgb_colorful_buffer_set(i, r, g, b);
 	}
 
@@ -2063,235 +2465,673 @@ void wlt_gentle_mode(void)
 }
 
 
-// 场景22：结婚纪念日 （紫色为底，3个红色跳变）
+// 结婚纪念日心跳：红色快速淡入到顶，瞬间熄灭；下24点、上24点交替切换
 void wlt_wedding_mode(void)
 {
-	u8 i;
-	static u16 step = 0;
-	static u8 red_positions[3] = {0, 4, 8};  // 3颗红色灯珠位置
+	uint16_t i;
+    static int16_t alpha;   // 红色透明度 0~255
+    static uint8_t state;   // 0=淡入，1=熄灭等待切换
+    static uint8_t activeZone;     // 0=下段(0~23)，1=上段(12~35)
 
-	// 检查新指令
-	if (scene_reset_flag || LOCAL_MAGIC_MODE == 0 || sg_light_ctrl_data.magicunit != 22) {
-		step = 0;
-		red_positions[0] = 0;
-		red_positions[1] = 4;
-		red_positions[2] = 8;
-		scene_reset_flag = false;
-		return;
-	}
+    if (scene_reset_flag)
+    {
+        scene_reset_flag = 0;
+        alpha = 0;
+        state = 0;
+        activeZone = 0;
+    }
 
-	// 设置固定紫色背景
-	u8 r, g, b;
-	hsv_to_rgb(&r, &g, &b, 275, 100, 100);  // 紫色(275°)
-	for (i = 0; i < 12; i++) {
-		rgb_colorful_buffer_set(i, r, g, b);
-	}
+    if(state == 0)
+    {
+        // 快速淡入
+        alpha += 12;
+        if(alpha >= 255)
+        {
+            alpha = 255;
+            state = 1; // 到最大值，直接切等待熄灭切换
+        }
+    }
+    else
+    {
+        // 立刻清零熄灭，然后切换区域
+        alpha = 0;
+        state = 0;
+        activeZone = !activeZone;
+    }
 
-	// 每隔约10步更新3颗红色灯珠的随机位置
-	if (step % 10 == 0) {
-		for (i = 0; i < 3; i++) {
-			red_positions[i] = rand() % 12;
-		}
-	}
+    // 渲染：紫色背景(100,0,100)，红色叠加
+    for (i = 0; i < RGB_LED_NUM; i++)
+    {
+        uint8_t r, g, b;
+        uint8_t inZone;
 
-	// 设置3颗红色灯珠
-	u8 r_red, g_red, b_red;
-	hsv_to_rgb(&r_red, &g_red, &b_red, 0, 100, 100);  // 红色(0°)
-	for (i = 0; i < 3; i++) {
-		rgb_colorful_buffer_set(red_positions[i], r_red, g_red, b_red);
-	}
+        if (activeZone == 0)
+        {
+            inZone = (i <= 23) ? 1 : 0;  // 下24点 0~23
+        }
+        else
+        {
+            inZone = (i >= 12) ? 1 : 0;  // 上24点 12~35
+        }
 
-	rgb_value_sync();
+        if (inZone)
+        {
+            r = (uint8_t)(((uint32_t)100 * (255 - alpha) + (uint32_t)255 * alpha) / 255);
+            g = 0;
+            b = (uint8_t)(((uint32_t)100 * (255 - alpha) + (uint32_t)0 * alpha) / 255);
+        }
+        else
+        {
+            r = 100;
+            g = 0;
+            b = 100;
+        }
 
-	// 延时约100ms
-	wlt_ms_delay(10);
+        rgb_colorful_buffer_set(i, r, g, b);
+    }
 
-	step++;
+    rgb_value_sync();
+    wlt_ms_delay(magic_rate / 100 + 1);
+}
+
+//----------------------------------------------------
+#define MAX_SNOWFLAKES  12
+#define FADE_IN_STEP    16
+#define FADE_OUT_STEP   16
+#define TRIGGER_LUM     128
+#define BG_BLUE_LIGHT   50
+
+#define FULL_IN_FRAMES  ((255 + FADE_IN_STEP - 1) / FADE_IN_STEP)
+#define SPAWN_COOL_FRAMES (FULL_IN_FRAMES * 6)
+
+// #define SNOW_SATURATION 100
+// #define SNOW_VALUE      100
+
+#define DISPLAY_MATRIX_WIDTH     1
+#define DISPLAY_MATRIX_HEIGHT    36
+
+static uint16_t spawnCoolTimer = 0;
+
+#define snowflakes(i)           effects[OFFSET_START + i]
+
+// 检查该y位置是否已有雪花(1列x恒等于0)
+static int pos_has_snow(int y)
+{
+    for (int i = 0; i < MAX_SNOWFLAKES; i++)
+    {
+        if (snowflakes(i).active && snowflakes(i).y == y)
+            return 1;
+    }
+    return 0;
+}
+
+//1列没有多列，该函数直接返回0（占位兼容原算法）
+static int col_has_any_snow(void)
+{
+    for (int i = 0; i < MAX_SNOWFLAKES; i++)
+    {
+        if (snowflakes(i).active)
+            return 1;
+    }
+    return 0;
+}
+
+//创建雪花，x固定=0
+static int create_snow(int ty)
+{
+    if (pos_has_snow(ty))
+        return 0;
+
+    for (int i = 0; i < MAX_SNOWFLAKES; i++)
+    {
+        if (!snowflakes(i).active)
+        {
+            snowflakes(i).active = 1;
+            snowflakes(i).y = ty;
+            snowflakes(i).brightness = 1;
+            snowflakes(i).fadingIn = 1;
+            snowflakes(i).triggered = 0;
+            snowflakes(i).holdCounter = 0;
+			snowflakes(i).hue = 0;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+//顶部生成雪花，y=0
+static void try_spawn_top_snow(void)
+{
+    if (spawnCoolTimer > 0)
+        return;
+
+    if(create_snow(0))
+    {
+        spawnCoolTimer = SPAWN_COOL_FRAMES;
+    }
+}
+
+static void update_snowflakes(void)
+{
+    if (spawnCoolTimer > 0)
+        spawnCoolTimer--;
+
+    try_spawn_top_snow();
+
+    //亮度更新 淡入淡出
+    for (int i = 0; i < MAX_SNOWFLAKES; i++)
+    {
+        animation_effect_t* sf = &effects[OFFSET_START + i];
+        if (!sf->active)
+            continue;
+
+        if (sf->fadingIn)
+        {
+            sf->brightness += FADE_IN_STEP;
+            if (sf->brightness >= 255)
+            {
+                sf->brightness = 255;
+                sf->fadingIn = 0;
+            }
+        }
+        else
+        {
+            sf->brightness -= FADE_OUT_STEP;
+            if (sf->brightness <= 0)
+            {
+                sf->brightness = 0;
+                sf->active = 0;
+            }
+        }
+    }
+
+    //向下触发新雪花
+    for (int i = 0; i < MAX_SNOWFLAKES; i++)
+    {
+        animation_effect_t* sf = &effects[OFFSET_START + i];
+        if (!sf->active || sf->triggered || !sf->fadingIn)
+            continue;
+
+        int ny = sf->y + 1;
+        if (ny >= DISPLAY_MATRIX_HEIGHT)
+            continue;
+
+        if (sf->brightness >= TRIGGER_LUM)
+        {
+            create_snow(ny);
+            sf->triggered = 1;
+        }
+    }
 }
 
 
 //模式23 雪花
 void wlt_snowflakes_mode(void)
 {
-	u8 i, j;
-	static u16 step = 0;
-	// 12个雪花结构：位置、大小、亮度、保持时间
-	static struct {
-		u8 pos;       // 起始位置
-		u8 size;      // 大小（1-4随机）
-		u8 bright;    // 当前亮度(0-100)
-		u8 hold;      // 保持时间计数器(0-10)
-		u8 active;    // 是否已激活出现
-	} flakes[12];
+    if(scene_reset_flag)
+    {
+        for(int i = 0; i < MAX_ANIMATION; i++)
+        {
+            effects[i].active = 0;
+        }
+        spawnCoolTimer = 0;
 
-	// 检查新指令
-	if (scene_reset_flag || LOCAL_MAGIC_MODE == 0 || sg_light_ctrl_data.magicunit != 23) {
-		step = 0;
-		// 初始化12个雪花
-		for (i = 0; i < 12; i++) {
-			flakes[i].pos = rand() % 12;
-			flakes[i].size = 1 + (rand() % 4);  // 大小1-4随机
-			flakes[i].bright = 0;
-			flakes[i].hold = 0;
-			flakes[i].active = 0;
-		}
-		scene_reset_flag = false;
-		return;
-	}
+		// memset(effects, 0, sizeof(effects));
 
-	// 设置黑色背景
-	for (i = 0; i < 12; i++) {
-		rgb_colorful_buffer_set(i, 0, 0, 0);
-	}
+        for(uint8_t i = 0; i < RGB_LED_NUM; i++)
+        {
+            rgb_colorful_buffer_set(i,0,0,0);
+        }
+        scene_reset_flag = false;
+    }
 
-	// 逐个激活雪花：每10步激活一个（1秒间隔）
-	u8 activate_idx = step / 10;
-	if (activate_idx > 11) activate_idx = 11;
-	for (i = 0; i < 12; i++) {
-		if (!flakes[i].active && i == activate_idx) {
-			flakes[i].active = 1;
-			flakes[i].bright = 100;
-			flakes[i].hold = 10;  // 保持1秒
-		}
-	}
+    update_snowflakes();
 
-	// 更新所有雪花
-	for (i = 0; i < 12; i++) {
-		if (!flakes[i].active) continue;
+    //绘制深蓝色背景
+    for(uint8_t y = 0; y < DISPLAY_MATRIX_HEIGHT; y++)
+    {
+        rgb_colorful_buffer_set(y, 0, 0, BG_BLUE_LIGHT);
+    }
 
-		if (flakes[i].hold > 0) {
-			// 保持阶段：亮度100%，倒计时
-			flakes[i].hold--;
-		} else if (flakes[i].bright > 0) {
-			// 淡出阶段：亮度每步减2（缩短为约5秒消失）
-			flakes[i].bright -= 2;
-			if (flakes[i].bright < 2) flakes[i].bright = 0;
-			// 淡出到0时立即重生
-			if (flakes[i].bright == 0) {
-				flakes[i].pos = rand() % 12;  // 位置随机，可能重叠
-				flakes[i].size = 1 + (rand() % 4);  // 大小1-4随机
-				flakes[i].bright = 100;
-				flakes[i].hold = 10;  // 保持1秒
-			}
-		}
-	}
+    //渲染雪花
+    for (int i = 0; i < MAX_SNOWFLAKES; i++)
+    {
+        animation_effect_t* sf = &effects[OFFSET_START + i];
+        if (!sf->active || sf->brightness <= 0)
+            continue;
 
-	// 绘制所有雪花（白色）
-	for (i = 0; i < 12; i++) {
-		if (flakes[i].active && flakes[i].bright > 0) {
-			for (j = 0; j < flakes[i].size; j++) {
-				u8 led_pos = (flakes[i].pos + j) % 12;
-				// 亮度转换为0-255
-				u8 brightness = (flakes[i].bright * 255) / 100;
-				rgb_colorful_buffer_set(led_pos, brightness, brightness, brightness);
-			}
-		}
-	}
+        uint8_t br = (uint8_t)sf->brightness;
+        uint8_t bgB = BG_BLUE_LIGHT;
 
-	rgb_value_sync();
+        unsigned char r,g,b;
+		r = 255;
+		g = 255;
+		b = 255;
+        // hsv_to_rgb(&r,&g,&b, sf->hue, SNOW_SATURATION, SNOW_VALUE);
 
-	// 延时约100ms
-	wlt_ms_delay(100);
+        //背景与雪花颜色混合
+        uint8_t out_r = (0 * (255 - br) + r * br) / 255;
+        uint8_t out_g = (0 * (255 - br) + g * br) / 255;
+        uint8_t out_b = (bgB * (255 - br) + b * br) / 255;
 
-	step++;
+        rgb_colorful_buffer_set(35-sf->y, out_r, out_g, out_b);
+    }
+
+    rgb_value_sync();
+    wlt_ms_delay(magic_rate / 100 + 1);
 }
 
+// //-----------------------------------------------------
+// //-----------------------------------------------------
+// #define P      6          // 逻辑点数
+// #define PER    6          // 每点 LED 数
+
+// // —— 可调参数 ——
+// #define BLACKOUT  55      // L1 挣扎熄灭概率 %（L2×1.8，L3×0.3）
+// #define PEAK      50      // 挣扎峰值亮度 %
+// #define LINK      1.5f    // 链式联动强度（0~2）
+// #define SURGE     0.5f    // 火根脉冲强度（0~1）
+
+// // 1800K 超暖火焰色
+// #define C_R 255
+// #define C_G 25
+// #define C_B 5
+
+// float cur[P], tgt[P], prev[P];   // 当前/目标/上一帧亮度
+// uint8_t  blackLeft[P];              // 熄灭剩余帧数
+// uint8_t  wait[P];                   // 距下次换目标的帧数
+// float pulse[P];                  // 脉冲（从L4/L5向下传递）
+
+// // 两个循环：火根(L4/L5) / 末端L0
+// uint8_t  cycT[2], cycDur[2];
+// float cycPk[2];
+
+// // 随机函数
+// uint8_t rndL(uint8_t a, uint8_t b)
+// {
+//     return a + (rand() % (b - a));
+// }
+// float rndF(float a, float b)
+// {
+//     return a + (b - a) * (rand() % 1000) / 1000.0f;
+// }
+
+// // 循环推进：返回当前亮度；restart 时刷新时长/峰值
+// // k=0：根部 L4/L5；k=1：末端 L0
+// float stepCyc(uint8_t k)
+// {
+//     if (++cycT[k] >= cycDur[k])
+//     {
+//         cycT[k] = 0;
+//         if(k == 0){
+//             cycPk[k] = rndF(0.7f, 1.0f);          // L4/L5根部 0.7~1.0
+//         }else{
+//             cycPk[k] = rndF(0.4f, 1.0f);          // L0末端 0.4~1.0
+//         }
+//         cycDur[k] = rndL(8, 18);
+//         return 0.0f;                                           // 到峰值立刻熄灭
+//     }
+//     float e = (float)cycT[k] / (float)cycDur[k];
+//     return cycPk[k] * (1 - (1 - e) * (1 - e));            // ease-out 淡入
+// }
+
+// // 逻辑点亮度 → 写入rgb缓存（组内6颗同亮）
+// void paint(uint8_t p, float lv)
+// {
+//     if(lv < 0.0f) lv = 0.0f;
+//     if(lv > 1.0f) lv = 1.0f;
+//     uint8_t b = (uint8_t)(lv * 255.0f);
+//     uint8_t r = (C_R * b) / 255;
+//     uint8_t g = (C_G * b) / 255;
+//     uint8_t bl = (C_B * b) / 255;
+//     for (uint8_t k = 0; k < PER; k++)
+//     {
+//         uint16_t ledIdx = p * PER + k;
+//         rgb_colorful_buffer_set(ledIdx, r, g, bl);
+//     }
+// }
+
+// void fireInit(void)
+// {
+//     for (uint8_t i = 0; i < P; i++)
+//     {
+//         cur[i] = 0.0f;
+//         tgt[i] = 0.0f;
+//         wait[i] = rndL(1, 8);
+//         blackLeft[i] = 0;
+//         pulse[i] = 0.0f;
+//     }
+//     cycT[0] = 0;
+//     cycT[1] = 0;
+//     scene_reset_flag = 0;
+// }
 
 
-//模式24：火焰
-void wlt_fire_mode (void )
+// //模式24：火焰
+// void wlt_fire_mode (void )
+// {
+// 	// 场景复位检测
+//     if(scene_reset_flag != 0)
+//     {
+//         fireInit();
+//     }
+
+//     // —— 两个循环：根部 L4/L5（点火源，激起向下脉冲）、末端 L0 ——
+//     float rootV = stepCyc(0);
+//     float tipV = stepCyc(1);
+
+//     // L4 L5同步为根部亮度
+//     cur[4] = cur[5] = rootV;
+
+//     // 根部爆亮瞬间 → 给下方 L3/L2/L1 向下衰减的脉冲
+//     if (rootV == 0.0f)
+//     {
+//         float s = SURGE * rndF(0.5f, 1.0f);
+//         // L3(i=3),L2(i=2),L1(i=1)，离根部越远脉冲越弱
+//         for (int8_t i = 3; i >= 1; i--)
+//         {
+//             pulse[i] += s / (float)(5 - i);
+//         }
+//     }
+
+//     // —— L3 L2 L1：链式联动【向下传播：取上方 i+1 的上一帧亮度】——
+//     for (int8_t i = 3; i >= 1; i--)
+//     {
+//         float above = prev[i + 1];          // 取上方逻辑点（火焰来源方向）
+
+//         // 熄灭期 → 复亮时立刻蹿高，并拉下灯一把
+//         if (blackLeft[i])
+//         {
+//             tgt[i] = 0.0f;
+//             if (--blackLeft[i] == 0)
+//             {
+//                 tgt[i] = rndF(0.5f, 1.0f) * PEAK / 100.0f;
+//                 if (i > 1) // 还不是最下端L1，可以向下拉动下一级
+//                 {
+//                     float tmpVal = rndF(0.55f, 1.0f) * PEAK / 100.0f;
+//                     if(tmpVal > tgt[i-1])
+//                     {
+//                         tgt[i - 1] = tmpVal;
+//                     }
+//                 }
+//             }
+//         }
+//         // 到点换目标：熄灭概率随上方亮度调制（上方亮，本级不容易灭）
+//         else if (--wait[i] == 0)
+//         {
+//             float bo = (float)BLACKOUT / 100.0f;
+//             if(i == 2) bo *=1.8f;
+//             else if(i ==3) bo *=0.3f;
+
+//             float tmp = 1 + 1.4f * LINK * (0.45f - above);
+//             if(tmp <0.15f) tmp =0.15f;
+//             if(tmp>2.5f) tmp=2.5f;
+//             bo *= tmp;
+
+//             if ((rand()%100) < (bo * 100))
+//             {
+//                 blackLeft[i] = rndL(1, 5);   // 挣扎熄灭
+//             }
+//             else
+//             {
+//                 tgt[i] = rndF(0.20f, (float)PEAK / 100.0f);
+//             }
+//             wait[i] = rndL(2, 8);
+//         }
+
+//         // 目标 = 自身目标 + 脉冲 + 联动平移
+//         float shift;
+//         if(i ==3)
+//             shift = LINK * 0.50f * (above - 0.45f);
+//         else
+//             shift = LINK * 0.35f * (above - 0.45f);
+
+//         float eff;
+//         if(blackLeft[i])
+//             eff =0.0f;
+//         else
+//         {
+//             eff = tgt[i] + pulse[i] + shift;
+//             if(eff <0.0f) eff=0;
+//             if(eff>1.0f) eff=1.0f;
+//         }
+
+//         // 低通：升快降慢 → 蹿亮干脆、变暗柔和
+//         if(eff > cur[i])
+//             cur[i] += (eff - cur[i]) * 0.45f;
+//         else
+//             cur[i] += (eff - cur[i]) * 0.18f;
+//     }
+
+//     // L0 末端亮度
+//     cur[0] = tipV;
+
+//     // —— 记录本帧亮度（供下帧联动）——
+//     for (uint8_t i = 0; i < P; i++)
+//     {
+//         prev[i] = cur[i];
+//     }
+//     for (uint8_t i = 1; i <=3; i++)
+//     {
+//         pulse[i] *= 0.72f;       // 脉冲逐帧衰减
+//     }
+
+//     // —— 渲染到RGB缓存，同步输出 ——
+//     for (uint8_t p = 0; p < P; p++)
+//     {
+//         paint(5-p, cur[p]);
+//     }
+//     rgb_value_sync();
+    
+//     // 帧延时，替换getSysMs计时，固定25ms一帧
+//     wlt_ms_delay(magic_rate / 20 + 5);
+// }
+
+//模式xx：火焰 9组×4灯 共36灯，雾罩增强版 MCU硬件版
+// group0=底层火根(跳动加强)，group8=顶层火尖
+// 色温修改为：1800K  C_R=255，C_G=25，C_B=5
+
+//模式xx：火焰 9组×4灯 共36灯，雾罩增强版 MCU硬件版
+// group0=底层火根(跳动加强)，group8=顶层火尖
+// 色温修改为：1800K  C_R=255，C_G=25，C_B=5
+#define C_R 255
+#define C_G 25
+#define C_B 5
+
+static inline float waveAt(float t)
 {
-	static unsigned int step = 0;
-	unsigned char r, g, b;
-	int i;
-		
-	// 确保灯珠数量为12
-	const int total_leds = 12;
-	
-	// 随机数生成相关变量
-	static unsigned int seed = 0;
-	unsigned int random_val;
-	
-	// 更新随机种子
-	seed = seed * 1103515245 + 12345;
-	random_val = (seed / 65536) % 32768;
-	
-	// 火焰高度：模拟火焰向上燃烧的动态效果
-	static int fire_height = 6;
-	
-	// 随机调整火焰高度，模拟火焰跳动
-	int height_change = (random_val % 3) - 1;
-	fire_height += height_change;
-	if (fire_height < 4) fire_height = 4;
-	if (fire_height > total_leds) fire_height = total_leds;
-	
-	// 计算每个灯珠的颜色
-	for (i = 0; i < total_leds; i++) {
-		// 计算当前灯珠在火焰中的位置比例 (0.0 底部 -> 1.0 顶部)
-		float flame_ratio = (float)i / (total_leds - 1);
-		
-		// 为每个灯珠生成独立的随机种子
-		unsigned int led_seed = seed + i;
-		led_seed = led_seed * 1103515245 + 12345;
-		unsigned int led_rand = (led_seed / 65536) % 32768;
-		
-		// 根据位置设置基础颜色
-		if (i < total_leds - fire_height) {
-			// 火焰以下区域：深红色，几乎不发光
-			r = 50 + (led_rand % 20);
-			g = 0;
-			b = 0;
-		} else {
-			// 火焰区域：从深红色到黄色渐变
-			float fire_pos_ratio = (float)(i - (total_leds - fire_height)) / (fire_height - 1);
-			
-			// 红色分量：底部深红色(128) → 顶部亮红色(255)
-			unsigned char base_r = (unsigned char)(128 + (127 * fire_pos_ratio));
-			// 绿色分量：底部几乎没有(0) → 顶部黄色(180)，确保不会产生单独的绿色
-			unsigned char base_g = (unsigned char)(0 + (180 * fire_pos_ratio));
-			// 蓝色分量：始终为0，确保火焰颜色纯净
-			unsigned char base_b = 0;
-			
-			// 随机波动，模拟火焰的剧烈摇曳
-			int flicker_strength = 50;
-			int r_flicker = (led_rand % (flicker_strength * 2 + 1)) - flicker_strength;
-			// 绿色波动幅度更小，且不超过红色分量的80%，确保只产生黄色而不是绿色
-			int g_flicker = (led_rand % (flicker_strength + 1)) - (flicker_strength / 2);
-			
-			// 应用波动
-			r = base_r + r_flicker;
-			g = base_g + g_flicker;
-			b = base_b;
-			
-			// 确保绿色分量不会超过红色分量的80%，避免产生绿色调
-			if (g > (r * 0.8)) {
-				g = (unsigned char)(r * 0.8);
-			}
-			
-			// 边界检查
-			r = (r > 255) ? 255 : (r < 0 ? 0 : r);
-			g = (g > 255) ? 255 : (g < 0 ? 0 : g);
-			b = (b > 255) ? 255 : (b < 0 ? 0 : b);
-		}
-		
-		// 检查是否需要退出
-		if (LOCAL_MAGIC_MODE==0||sg_light_ctrl_data.magicunit!=24)return;
-		
-		rgb_colorful_buffer_set(i, r, g, b);
-	}
-	
-	// 输出数据
-	rgb_value_sync();
-	
-	// 延迟控制动画速度，加入随机波动使火焰闪烁更自然
-	unsigned int flicker_delay = 20 + (magic_rate / 3) + (random_val % 15);
-	wlt_ms_delay(flicker_delay);
-	
-	// 更新步骤
-	step++;
+    return 0.45f * sinf(6.2832f * 0.46f * t)
+         + 0.30f * sinf(6.2832f * 0.80f * t + 1.7f)
+         + 0.25f * sinf(6.2832f * 1.30f * t + 4.0f);
+}
+
+void wlt_fire_mode (void)
+{
+    static uint16_t frameN = 0;
+    static int nextTongue = 20;
+    static float cur[9];              //每组亮度
+    static float nzTgt[9], nzCur[9];
+    //火舌 最多3条
+    static uint8_t tgH[3];
+    static float   tgS[3];
+    static uint8_t tgOn[3];
+    //火尖断离计时器
+    static uint8_t tipLeft[9];
+
+    //基线梯度
+    const float BASE[9] = {0.85, 0.85, 0.65, 0.55, 0.42, 0.36, 0.55, 0.88, 0.55};
+
+    //可调参数
+    #define WAVE_PCT    200.0f
+    #define TONGUE_PCT  150.0f
+    #define NOISE_PCT   30.0f
+    #define TIP_PCT     100.0f
+
+    //复位
+    if(scene_reset_flag)
+    {
+        scene_reset_flag = 0;
+        frameN = 0;
+        nextTongue = 20;
+        for(uint8_t g=0;g<9;g++)
+        {
+            cur[g] = BASE[g];
+            nzTgt[g] = 0.0f;
+            nzCur[g] = 0.0f;
+            tipLeft[g] = 0;
+        }
+        for(uint8_t k=0;k<3;k++)
+        {
+            tgOn[k] = 0;
+            tgH[k] = 0;
+            tgS[k] = 0.0f;
+        }
+        return;
+    }
+
+    frameN++;
+    float tSec = frameN / 30.0f;
+
+    #define rndF(a,b)  ( (a) + ((b)-(a)) * (rand()%1000)/1000.0f )
+
+    //1、火舌生成
+    if(frameN >= nextTongue)
+    {
+        for(uint8_t k=0;k<3;k++)
+        {
+            if(!tgOn[k])
+            {
+                tgOn[k] = 1;
+                tgH[k] = 0;
+                tgS[k] = rndF(0.35f,1.0f);
+                break;
+            }
+        }
+        int gap = (int)( (rand()%1000) * 100.0f / TONGUE_PCT );
+        nextTongue = frameN + ((gap>6)?gap:6);
+    }
+
+    //2、火舌上移 每2帧一层
+    if((frameN % 2) == 0)
+    {
+        for(uint8_t k=0;k<3;k++)
+        {
+            if(tgOn[k])
+            {
+                tgH[k]++;
+                if(tgH[k] > 8)
+                {
+                    tgOn[k] = 0;
+                }
+            }
+        }
+    }
+
+    //3、火尖断离 仅 g6,g7,g8
+    float tipPct = TIP_PCT / 100.0f;
+    for(uint8_t g=6;g<9;g++)
+    {
+        if(tipLeft[g] > 0)
+        {
+            tipLeft[g]--;
+            continue;
+        }
+        uint8_t p = 6 + (g - 6)*7;
+        if( (rand()%100) < (int)(p * tipPct) )
+        {
+            tipLeft[g] = (rand() % 6) + 2;
+        }
+    }
+
+    //4、逐层（每组）亮度计算
+    for(uint8_t g=0;g<9;g++)
+    {
+        float wv = waveAt(tSec - g * 0.067f);
+
+        //火舌贡献
+        float tg = 0.0f;
+        for(uint8_t k=0;k<3;k++)
+        {
+            if(tgOn[k] && (tgH[k]==g))
+            {
+                tg += tgS[k] * 0.55f * (1.0f - g * 0.06f);
+            }
+        }
+
+        //乱流
+        if( (rand()%100) < 20 )
+        {
+            nzTgt[g] = rndF(-1.0f,1.0f);
+        }
+        nzCur[g] += (nzTgt[g] - nzCur[g]) * 0.3f;
+        float nz = nzCur[g] * (NOISE_PCT / 100.0f) * (0.10f + g * 0.022f);
+
+        float wave_gain;
+        if(g == 0)
+        {
+            wave_gain = 0.72f;
+            nz *= 2.0f;
+            tg *= 1.3f;
+        }
+        else
+        {
+            wave_gain = 0.35f * (1.0f - g * 0.03f);
+        }
+
+        float eff = BASE[g]
+                  + wv * wave_gain * (WAVE_PCT / 100.0f)
+                  + tg + nz;
+
+        if(tipLeft[g] > 0)
+        {
+            eff *= 0.22f;
+        }
+        if(eff < 0.0f) eff = 0.0f;
+        if(eff > 1.0f) eff = 1.0f;
+
+        //低通
+        if(g == 0)
+        {
+            if(eff > cur[g])
+                cur[g] += (eff - cur[g]) * 0.70f;
+            else
+                cur[g] += (eff - cur[g]) * 0.50f;
+        }
+        else
+        {
+            if(eff > cur[g])
+                cur[g] += (eff - cur[g]) * 0.40f;
+            else
+                cur[g] += (eff - cur[g]) * 0.25f;
+        }
+    }
+
+    //5、刷buffer：每组4颗灯同亮度
+    // group 0 → led 0,1,2,3
+    // group 1 → led 4,5,6,7
+    // ...
+    // group 8 → led 32,33,34,35
+    for(uint8_t g=0;g<9;g++)
+    {
+        uint8_t lv = (uint8_t)(cur[g] * 255.0f);
+        uint16_t led_start = g * 4;
+        for(uint8_t i=0;i<4;i++)
+        {
+            uint16_t idx = (8 - g)*4 + i;
+            rgb_colorful_values[idx][0] = (C_R * lv) / 255;
+            rgb_colorful_values[idx][1] = (C_G * lv) / 255;
+            rgb_colorful_values[idx][2] = (C_B * lv) / 255;
+        }
+    }
+
+    //同步输出
+    rgb_value_sync();
+    wlt_ms_delay(30);
+
 }
 
 
+//------------------------------------------------------------
 //模式25：闪电
 void wlt_lightning_mode(void)
 {
@@ -2308,22 +3148,22 @@ void wlt_lightning_mode(void)
 	}
 
 	// 黑色背景
-	for (i = 0; i < 12; i++) {
+	for (i = 0; i < RGB_LED_NUM; i++) {
 		rgb_colorful_buffer_set(i, 0, 0, 0);
 	}
 
 	// 判断是否触发闪电
 	if (step >= next_lightning) {
 		// 闪电参数：随机位置，大小尽量大
-		u8 pos = rand() % 12;
+		u8 pos = rand() % RGB_LED_NUM;
 		u8 size = 6 + (rand() % 7);  // 大小6-12（几乎全亮）
 		u8 brightness = 240 + (rand() % 16);  // 亮度240-255
 
 		// 绘制闪电（多次极快闪烁效果）
-		for (j = 0; j < 8; j++) {
+		for (j = 0; j < RGB_LED_NUM; j++) {
 			// 亮
 			for (i = 0; i < size; i++) {
-				u8 led_pos = (pos + i) % 12;
+				u8 led_pos = (pos + i) % RGB_LED_NUM;
 				rgb_colorful_buffer_set(led_pos, brightness, brightness, brightness);
 			}
 			rgb_value_sync();
@@ -2333,7 +3173,7 @@ void wlt_lightning_mode(void)
 			if (LOCAL_MAGIC_MODE == 0 || sg_light_ctrl_data.magicunit != 25) return;
 
 			// 灭
-			for (i = 0; i < 12; i++) {
+			for (i = 0; i < RGB_LED_NUM; i++) {
 				rgb_colorful_buffer_set(i, 0, 0, 0);
 			}
 			rgb_value_sync();
@@ -2376,14 +3216,14 @@ void wlt_valentine_mode(void)
 	u8 brightness = breath_table[step_count % 50];
 
 	// 计算当前偏移（反转方向：向相反方向移动）
-	u8 offset = (12 - (step_count % 12)) % 12;
+	u8 offset = (RGB_LED_NUM - (step_count % RGB_LED_NUM)) % RGB_LED_NUM;
 
 	// 设置12颗灯珠：6颗紫色(275°) + 6颗黄色(60°)，首尾相连循环移动
-	for (i = 0; i < 12; i++) {
+	for (i = 0; i < RGB_LED_NUM; i++) {
 		u8 r, g, b;
 		// 根据偏移计算当前位置属于哪个色块
-		u8 pos = (i + offset) % 12;
-		if (pos < 6) {
+		u8 pos = (i + offset) % RGB_LED_NUM;
+		if (pos < RGB_LED_NUM/2) {
 			// 紫色
 			hsv_to_rgb(&r, &g, &b, 275, 100, brightness);
 		} else {
@@ -2396,7 +3236,7 @@ void wlt_valentine_mode(void)
 	rgb_value_sync();
 
 	// 延时约100ms
-	wlt_ms_delay(100);
+	wlt_ms_delay(10);
 
 	step_count++;
 }
@@ -2426,12 +3266,12 @@ void wlt_hallowmas_mode(void)
 		// step=5: 位置1,2,3,4,5,6,7,8,9,10为紫色(10颗)
 		// step=6: 全紫色(12颗)
 
-		for (i = 0; i < 12; i++) {
+		for (i = 0; i < RGB_LED_NUM; i++) {
 			u8 r, g, b;
 			if (step == 0) {
 				// 全黑
 				hsv_to_rgb(&r, &g, &b, 0, 0, 0);
-			} else if (i >= (6 - step) && i <= (5 + step)) {
+			} else if (i >= (RGB_LED_NUM/2 - step) && i <= (RGB_LED_NUM/2 + step)) {
 				// 从中间展开
 				hsv_to_rgb(&r, &g, &b, 275, 100, 100);  // 紫色
 			} else {
@@ -2440,7 +3280,7 @@ void wlt_hallowmas_mode(void)
 			rgb_colorful_buffer_set(i, r, g, b);
 		}
 
-		if (step >= 6) {
+		if (step >= 18) {
 			stage = 1;
 			step = 0;
 		}
@@ -2455,13 +3295,13 @@ void wlt_hallowmas_mode(void)
 		// step=5: 位置0,1,2,3,4,7,8,9,10,11为黄色（左右各5颗）
 		// step=6: 全黄色
 
-		for (i = 0; i < 12; i++) {
+		for (i = 0; i < RGB_LED_NUM; i++) {
 			u8 r, g, b;
 			if (step == 0) {
 				// 保持紫色
 				hsv_to_rgb(&r, &g, &b, 275, 100, 100);  // 紫色
-			} else if (i < step || i >= (12 - step)) {
-				// 从两端收合（i<step处理左边，i>=12-step处理右边）
+			} else if (i < step || i >= (RGB_LED_NUM - step)) {
+				// 从两端收合（i<step处理左边，i>=RGB_LED_NUM-step处理右边）
 				hsv_to_rgb(&r, &g, &b, 60, 100, 100);  // 黄色
 			} else {
 				hsv_to_rgb(&r, &g, &b, 275, 100, 100);  // 紫色
@@ -2469,7 +3309,7 @@ void wlt_hallowmas_mode(void)
 			rgb_colorful_buffer_set(i, r, g, b);
 		}
 
-		if (step >= 6) {
+		if (step >= 18) {
 			stage = 2;
 			step = 0;
 		}
@@ -2484,13 +3324,13 @@ void wlt_hallowmas_mode(void)
 		// step=5: 位置0,1,2,3,4,7,8,9,10,11为黑色（左右各5颗）
 		// step=6: 全黑色
 
-		for (i = 0; i < 12; i++) {
+		for (i = 0; i < RGB_LED_NUM; i++) {
 			u8 r, g, b;
 			if (step == 0) {
 				// 保持黄色
 				hsv_to_rgb(&r, &g, &b, 60, 100, 100);  // 黄色
-			} else if (i < step || i >= (12 - step)) {
-				// 从两端收合（i<step处理左边，i>=12-step处理右边）
+			} else if (i < step || i >= (RGB_LED_NUM - step)) {
+				// 从两端收合（i<step处理左边，i>=RGB_LED_NUM-step处理右边）
 				hsv_to_rgb(&r, &g, &b, 0, 0, 0);  // 黑色
 			} else {
 				hsv_to_rgb(&r, &g, &b, 60, 100, 100);  // 黄色
@@ -2498,40 +3338,72 @@ void wlt_hallowmas_mode(void)
 			rgb_colorful_buffer_set(i, r, g, b);
 		}
 
-		if (step >= 6) {
+		if (step >= 18) {
 			stage = 0;
 			step = 0;
 		}
 	}
 
 	rgb_value_sync();
-	wlt_ms_delay(200);  // 每步200ms，每阶段约1.2秒
+	wlt_ms_delay(50);  // 每步200ms，每阶段约1.2秒
 	step++;
 }
+
+//------------------------------------------------------
+#define SEG_LEN         6
+#define SEG_COUNT       (RGB_LED_NUM / SEG_LEN)
 
 
 void wlt_110_mode()
 {
-	int i,cnt ,direction;
-	
-	cnt = 20+rand()%10;
-	direction = rand()%2;
+	static uint8_t shift = 0;
 
-	for(i = 0; i < cnt ; i++)//temp: 10
-	{	
+	if(scene_reset_flag)
+    {
+        shift = 0;
+        //清屏
+        for(uint8_t y = 0; y < RGB_LED_NUM; y++)
+        {
+            rgb_colorful_buffer_set(y, 0, 0, 0);
+        }
+        scene_reset_flag = false;
+    }
 
-			if(direction)
-			{
-				Move_Pre();
-		
-			}
-			else Move_Back();
-			
-			rgb_value_sync();
-			wlt_ms_delay(magic_rate*0.5+10);
+    //先清空整段buffer
+    for(uint8_t y = 0; y < RGB_LED_NUM; y++)
+    {
+        rgb_colorful_buffer_set(y, 0, 0, 0);
+    }
 
-		 
-	}
+    for(uint8_t s = 0; s < SEG_COUNT; s++)
+    {
+        uint8_t idx = (s + shift) % 3;
+        uint8_t r,g,b;
+
+        if(idx == 0)
+        {
+            r = 255; g = 0; b = 0;    //红
+        }
+        else if(idx == 1)
+        {
+            r = 255; g = 255; b = 255;//白
+        }
+        else
+        {
+            r = 0; g = 0; b = 255;    //蓝
+        }
+
+        for(uint8_t i = 0; i < SEG_LEN; i++)
+        {
+            uint8_t pos = s * SEG_LEN + i;
+            rgb_colorful_buffer_set(pos, r, g, b);
+        }
+    }
+
+    shift = (shift + 1) % 3;
+
+    rgb_value_sync();
+    wlt_ms_delay(magic_rate / 20 + 1);
 
 }
 
@@ -2643,91 +3515,96 @@ void wlt_33_mode()
 //时光机1 - 红黄灯珠带着白条移动，直到全部变白
 void wlt_timemachine1_mode(void)
 {
-    int i;
-    static u8 phase = 0;              // 当前阶段：0=红，1=黄
-    static u8 head_pos = 0;           // 彩色灯珠的位置(0-11)
-    static u8 white_count = 0;       // 白色灯珠的数量
-    static u16 step_count = 0;       // 步数计数器
-    static bool completed = false;   // 是否已完成全白状态
+    static u8 phase = 0;              // 0=红，1=黄
+    static u8 head_pos = 0;           // 车头起始位置
+    static u8 wave_dir = 0;           // 0:火车白波前进  1:黑波前进
+    static bool completed = false;
     
     // 检查新指令，初始化
     if (scene_reset_flag || LOCAL_MAGIC_MODE == 0 || (sg_light_ctrl_data.magicunit != 29 && sg_light_ctrl_data.magicunit != 150)) {
-        phase = 0;      // 从红色开始
-        head_pos = 0;  // 从位置0开始
-        white_count = 0;
-        step_count = 0;
+        phase = 0;
+        head_pos = 0;
+        wave_dir = 0;
         completed = false;
         scene_reset_flag = false;
-        return;
+		return;
     }
-    
-    // 已完成全白状态，维持白色
-    if (completed) {
-        for (i = 0; i < 12; i++) {
-            rgb_colorful_buffer_set(i, 255, 255, 255);
+
+    if(wave_dir == 0)
+    {
+        // ========== 火车白波阶段：每帧前进一格，3个连续车头 ==========
+        if(head_pos < RGB_LED_NUM)
+        {
+            head_pos++;
         }
-        rgb_value_sync();
-        wlt_ms_delay(10);
-        return;
-    }
-    
-    // 颜色切换：每5步切换一次(红->黄->红)，每50ms一步
-    if (step_count > 0 && step_count % 5 == 0) {
+        // 全部走完，切黑波
+        if(head_pos >= RGB_LED_NUM)
+        {
+            head_pos = RGB_LED_NUM;
+            wave_dir = 1;
+            return;
+        }
+
+        // 渲染
+        for (uint8_t i = 0; i < RGB_LED_NUM; i++)
+        {
+            u8 r, g, b;
+            if(i < head_pos - 3)
+            {
+                // 车头后面：白色
+                r = 255; g = 255; b = 255;
+            }
+            else if(i >= (head_pos - 3) && i < head_pos)
+            {
+                // 连续3个车头
+                if (phase == 0) {
+                    r = 255; g = 0; b = 0;    //红
+                } else {
+                    r = 255; g = 255; b = 0;  //黄
+                }
+            }
+            else
+            {
+                r = 0; g = 0; b = 0;
+            }
+            rgb_colorful_buffer_set(i, r, g, b);
+        }
+        // 红黄交替，每帧翻转车头颜色
         phase = !phase;
     }
-    
-    // 位置移动：每10步(显示完红+黄后)前进一格
-    if (step_count > 0 && step_count % 10 == 0) {
-        if (head_pos < 12) {
-            // 白色条扩展到当前位置
-            white_count = head_pos + 1;
-            
-            // 彩色灯珠前进到下一个位置
-            head_pos++;
-            
-            // 限制白色数量不超过12
-            if (white_count > 12) {
-                white_count = 12;
+    else
+    {
+        // ========== 黑波阶段：黑点逐点往前走 ==========
+        static u8 black_pos = 0;
+        if(black_pos < RGB_LED_NUM)
+        {
+            black_pos++;
+        }
+        // 全黑，重置火车，重新发车
+        if(black_pos >= RGB_LED_NUM)
+        {
+            black_pos = 0;
+            head_pos = 0;
+            wave_dir = 0;
+            phase = 0;
+            return;
+        }
+
+        for (uint8_t i = 0; i < RGB_LED_NUM; i++)
+        {
+            if(i < black_pos)
+            {
+                rgb_colorful_buffer_set(i, 0, 0, 0);
+            }
+            else
+            {
+                rgb_colorful_buffer_set(i, 255, 255, 255);
             }
         }
-        
-        // 当12颗灯珠全部为白色时，标记完成
-        if (white_count >= 12) {
-            white_count = 12;
-            completed = true;
-        }
     }
-    
-    // 设置每个灯珠的颜色
-    for (i = 0; i < 12; i++) {
-        u8 r, g, b;
-        
-        if (i < white_count) {
-            // 在白色范围内的灯珠设为白色
-            r = 255;
-            g = 255;
-            b = 255;
-        } else if (i == head_pos && head_pos < 12) {
-            // 彩色灯珠位置：红色或黄色
-            if (phase == 0) {
-                r = 255; g = 0; b = 0;   // 红色
-            } else {
-                r = 255; g = 255; b = 0;  // 黄色
-            }
-        } else {
-            // 其余灯珠为黑色
-            r = 0; g = 0; b = 0;
-        }
-        
-        rgb_colorful_buffer_set(i, r, g, b);
-    }
-    
+
     rgb_value_sync();
-    
-    // 延时约25ms（速度加快1倍）
-    wlt_ms_delay(10);
-    
-    step_count++;
+    wlt_ms_delay(magic_rate / 10 + 2);
 }
 
 
@@ -2735,68 +3612,80 @@ void wlt_timemachine1_mode(void)
 //时光机2 - 白条从左到右移动，直到全部变白
 void wlt_timemachine2_mode(void)
 {
-    int i;
     static u8 white_count = 0;       // 白色灯珠的数量
-    static u16 step_count = 0;       // 步数计数器
-    static bool completed = false;   // 是否已完成全白状态
+    static u8 black_count = 0;       // 黑色灯珠的数量
+    static u8 dir = 0;               // 0:白波前进  1:黑波前进
     
     // 检查新指令，初始化
     if (scene_reset_flag || LOCAL_MAGIC_MODE == 0 || (sg_light_ctrl_data.magicunit != 30 && sg_light_ctrl_data.magicunit != 152)) {
         white_count = 0;
-        step_count = 0;
-        completed = false;
+        black_count = 0;
+        dir = 0;
         scene_reset_flag = false;
         return;
     }
     
-    // 已完成全白状态，维持白色
-    if (completed) {
-        for (i = 0; i < 12; i++) {
-            rgb_colorful_buffer_set(i, 255, 255, 255);
-        }
-        rgb_value_sync();
-        wlt_ms_delay(1);
-        return;
-    }
-    
-    // 白条扩展：每5步向前移动一格（比时光机1快一倍）
-    if (step_count > 0 && step_count % 5 == 0) {
-        if (white_count < 12) {
+    // 白波阶段：白点逐点往右推进
+    if (dir == 0)
+    {
+        if (white_count < RGB_LED_NUM)
+        {
             white_count++;
         }
-        
-        // 当12颗灯珠全部为白色时，标记完成
-        if (white_count >= 12) {
-            white_count = 12;
-            completed = true;
+
+        // 全部变白后，切换为黑波阶段
+        if (white_count >= RGB_LED_NUM)
+        {
+            white_count = RGB_LED_NUM;
+            black_count = 0;
+            dir = 1;
+        }
+
+        // 渲染：左边连续白色，右边黑色
+        for (uint8_t i = 0; i < RGB_LED_NUM; i++)
+        {
+            if (i < white_count)
+            {
+                rgb_colorful_buffer_set(i, 255, 255, 255);
+            }
+            else
+            {
+                rgb_colorful_buffer_set(i, 0, 0, 0);
+            }
         }
     }
-    
-    // 设置每个灯珠的颜色
-    for (i = 0; i < 12; i++) {
-        u8 r, g, b;
-        
-        if (i < white_count) {
-            // 在白色范围内的灯珠设为白色
-            r = 255;
-            g = 255;
-            b = 255;
-        } else {
-            // 其余灯珠为黑色
-            r = 0;
-            g = 0;
-            b = 0;
+    // 黑波阶段：黑点逐点往右推进
+    else
+    {
+        if (black_count < RGB_LED_NUM)
+        {
+            black_count++;
         }
-        
-        rgb_colorful_buffer_set(i, r, g, b);
+
+        // 全部变黑后，切换回白波阶段
+        if (black_count >= RGB_LED_NUM)
+        {
+            black_count = RGB_LED_NUM;
+            white_count = 0;
+            dir = 0;
+        }
+
+        // 渲染：左边连续黑色，右边白色
+        for (uint8_t i = 0; i < RGB_LED_NUM; i++)
+        {
+            if (i < black_count)
+            {
+                rgb_colorful_buffer_set(i, 0, 0, 0);
+            }
+            else
+            {
+                rgb_colorful_buffer_set(i, 255, 255, 255);
+            }
+        }
     }
-    
+
     rgb_value_sync();
-    
-    // 延时约10ms（比时光机1快一倍）
-    wlt_ms_delay(1);
-    
-    step_count++;
+    wlt_ms_delay(magic_rate / 10 + 2);
 }
 
 
@@ -2804,11 +3693,11 @@ void wlt_timemachine2_mode(void)
 //流星1 - 模拟单个流星从左到右划过LED灯带的效果
 void wlt_meteor1_mode(void)
 {
-    int i;
+    uint8_t i;
     static u8 meteor_pos = 0;         // 流星当前位置
     static u8 tail_length = 8;        // 流星尾巴长度
     static u8 meteor_brightness = 100;// 流星头部亮度
-    static u8 speed = 3;              // 流星移动速度
+    static u8 speed = 1;              // 流星移动速度
     static u8 speed_counter = 0;      // 速度计数器，控制移动频率
 
     // 增加速度计数器
@@ -2817,7 +3706,7 @@ void wlt_meteor1_mode(void)
         // 还未达到移动条件，保持当前状态
         // 直接同步输出当前颜色
         rgb_value_sync();
-        wlt_ms_delay(10);
+        wlt_ms_delay(1);
         return;
     }
     speed_counter = 0;
@@ -2856,7 +3745,7 @@ void wlt_meteor1_mode(void)
     rgb_value_sync();
 
     // 添加适当的延迟，控制动画速度
-    wlt_ms_delay(10);
+    wlt_ms_delay(1);
 }
 
 
@@ -2868,7 +3757,7 @@ void wlt_meteor2_mode(void)
     static signed char meteor_pos = 11; // 流星当前位置（从右往左，初始在位置11）
     static u8 tail_length = 8;       // 流星尾巴长度
     static u8 meteor_brightness = 100;// 流星头部亮度
-    static u8 speed = 3;             // 流星移动速度
+    static u8 speed = 1;             // 流星移动速度
     static u8 speed_counter = 0;    // 速度计数器，控制移动频率
     static u8 initialized = 0;      // 初始化标志
 
@@ -2884,7 +3773,7 @@ void wlt_meteor2_mode(void)
     if (speed_counter < speed) {
         // 还未达到移动条件，保持当前状态
         rgb_value_sync();
-        wlt_ms_delay(10);
+        wlt_ms_delay(1);
         return;
     }
     speed_counter = 0;
@@ -2923,7 +3812,7 @@ void wlt_meteor2_mode(void)
     rgb_value_sync();
 
     // 添加适当的延迟，控制动画速度
-    wlt_ms_delay(10);
+    wlt_ms_delay(1);
 }
 
 
@@ -2934,7 +3823,7 @@ void wlt_fireworkshow_mode(void)
     static u8 meteor_pos = 0;         // 流星当前位置
     static u8 tail_length = 8;        // 流星尾巴长度
     static u8 meteor_brightness = 100;// 流星头部亮度
-    static u8 speed = 3;              // 流星移动速度
+    static u8 speed = 1;              // 流星移动速度
     static u8 speed_counter = 0;      // 速度计数器，控制移动频率
     static u8 current_hue = 0;         // 当前流星颜色（色相）
     static bool initialized = false;   // 初始化标志
@@ -2960,7 +3849,7 @@ void wlt_fireworkshow_mode(void)
         // 还未达到移动条件，保持当前状态
         // 直接同步输出当前颜色
         rgb_value_sync();
-        wlt_ms_delay(10);
+        wlt_ms_delay(1);
         return;
     }
     speed_counter = 0;
@@ -2993,7 +3882,7 @@ void wlt_fireworkshow_mode(void)
     }
 
     // 更新流星位置
-    meteor_pos++;
+    meteor_pos += 3;
     if (meteor_pos >= RGB_LED_NUM + tail_length) {
         // 流星已经划过整个灯带，重新开始
         meteor_pos = 0;
@@ -3012,7 +3901,7 @@ void wlt_fireworkshow_mode(void)
     rgb_value_sync();
 
     // 添加适当的延迟，控制动画速度
-    wlt_ms_delay(10);
+    wlt_ms_delay(1);
 }
 
 
@@ -3061,12 +3950,12 @@ void haoyida_magic_flow_effect( int mode)
     if (flow_direction)
     {
         // 反向：色相递减（+360避免负数）
-        start_hue = (start_hue - magic_rate / 5 + 360) % 360;
+        start_hue = (start_hue + 10) % 360;
     }
     else
     {
         // 正向：色相递增
-        start_hue = (start_hue + magic_rate / 5) % 360;
+		start_hue = (start_hue - 10 + 360) % 360;
     }
 
     // 5. 速度延时（复用原代码延时函数）
@@ -3309,7 +4198,7 @@ void haoyida_curtain_effect( int mode)
 
 
 		    rgb_value_sync();
-			wlt_ms_delay(magic_rate+50);
+			wlt_ms_delay(magic_rate/5+20);
 
 			index_colorful_buffer_Move_Back(0, mid_led,0,0,0);
 			index_colorful_buffer_Move_Pre(mid_led,RGB_LED_NUM,0,0,0);
@@ -3333,7 +4222,7 @@ void haoyida_curtain_effect( int mode)
 			index_colorful_buffer_Move_Back(mid_led, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
 			    // 4. 刷新灯带显示
 		    rgb_value_sync();
-			wlt_ms_delay(magic_rate+50);
+			wlt_ms_delay(magic_rate/5+20);
 
 			index_colorful_buffer_Move_Pre(0, mid_led,0,0,0);
 			index_colorful_buffer_Move_Back(mid_led,RGB_LED_NUM,0,0,0);
@@ -3351,7 +4240,7 @@ void haoyida_curtain_effect( int mode)
 
 		// 4. 刷新灯带显示
 	rgb_value_sync();
-	wlt_ms_delay(magic_rate+50);
+	wlt_ms_delay(magic_rate/5+20);
 
 
 
@@ -3370,13 +4259,17 @@ void haoyida_Following_light( int mode)
     if(mode%2)		
     {
     	index_colorful_buffer_Move_Back(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
-		wlt_ms_delay(magic_rate+50);
+		index_colorful_buffer_Move_Back(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
+		index_colorful_buffer_Move_Back(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
+		wlt_ms_delay(magic_rate/5+20);
 		rgb_value_sync(); //输出数据	
     }
 	else
 	{
 		index_colorful_buffer_Move_Pre(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
-		wlt_ms_delay(magic_rate+50);
+		index_colorful_buffer_Move_Pre(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
+		index_colorful_buffer_Move_Pre(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
+		wlt_ms_delay(magic_rate/5+20);
 		rgb_value_sync(); //输出数据	
 	}
 
@@ -3394,13 +4287,17 @@ void haoyida_83_88_effect( int mode)
 	if(mode%2)		
     {
     	index_colorful_buffer_Move_Back(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
-		wlt_ms_delay(magic_rate+50);
+		index_colorful_buffer_Move_Back(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
+		index_colorful_buffer_Move_Back(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
+		wlt_ms_delay(magic_rate+20);
 		rgb_value_sync(); //输出数据	
     }
 	else
 	{
 		index_colorful_buffer_Move_Pre(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
-		wlt_ms_delay(magic_rate+50);
+		index_colorful_buffer_Move_Pre(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
+		index_colorful_buffer_Move_Pre(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
+		wlt_ms_delay(magic_rate+20);
 		rgb_value_sync(); //输出数据	
 	}
 
@@ -3426,7 +4323,7 @@ void haoyida_89_112_effect( int mode)
 		mode_i++;	
 		if(mode_i>=MAGIC_SCENE_DATA.magicallcnt) mode_i=0;
 		index_colorful_buffer_Move_Back(0, RGB_LED_NUM/2,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
-		wlt_ms_delay(magic_rate+100);
+		wlt_ms_delay(magic_rate/5+20);
 		rgb_value_sync(); //输出数据	
 		
 		for(int i =0;i<RGB_LED_NUM/2-1 ;i++)//
@@ -3436,7 +4333,7 @@ void haoyida_89_112_effect( int mode)
 			index_colorful_buffer_Move_Back(0, RGB_LED_NUM/2,0,0,0);
 			index_colorful_buffer_Move_Back( RGB_LED_NUM/2, RGB_LED_NUM,0,0,0);
 
-			wlt_ms_delay(magic_rate+100);
+			wlt_ms_delay(magic_rate/5+20);
 			rgb_value_sync(); //输出数据	
 		}
 	
@@ -3454,7 +4351,7 @@ void haoyida_89_112_effect( int mode)
 		index_colorful_buffer_Move_Pre(RGB_LED_NUM/2, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
 
 		
-		wlt_ms_delay(magic_rate+100);
+		wlt_ms_delay(magic_rate/5+20);
 		rgb_value_sync(); //输出数据	
 		
 		for(int i =0;i<RGB_LED_NUM/2-1 ;i++)//
@@ -3464,7 +4361,7 @@ void haoyida_89_112_effect( int mode)
 			index_colorful_buffer_Move_Pre(0, RGB_LED_NUM/2,0,0,0);
 			index_colorful_buffer_Move_Pre( RGB_LED_NUM/2, RGB_LED_NUM,0,0,0);
 		
-			wlt_ms_delay(magic_rate+100);
+			wlt_ms_delay(magic_rate/5+20);
 			rgb_value_sync(); //输出数据	
 		}
 
@@ -3501,7 +4398,7 @@ void haoyida_113_142_effect( int mode)
 			index_colorful_buffer_Move_Back(RGB_LED_NUM/2,RGB_LED_NUM, MAGIC_SCENE_DATA.magic_rgb[0].r/5,MAGIC_SCENE_DATA.magic_rgb[0].g/5,MAGIC_SCENE_DATA.magic_rgb[0].b/5);
 
 
-			wlt_ms_delay(magic_rate+100);
+			wlt_ms_delay(magic_rate/5+20);
 			rgb_value_sync(); //输出数据	
 		}
 	
@@ -3516,7 +4413,7 @@ void haoyida_113_142_effect( int mode)
 
 		index_colorful_buffer_Move_Pre(RGB_LED_NUM/2, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
 
-		wlt_ms_delay(magic_rate+100);
+		wlt_ms_delay(magic_rate/5+20);
 		rgb_value_sync(); //输出数据	
 		
 		for(int i =0;i<RGB_LED_NUM/2-1 ; i++)//
@@ -3525,7 +4422,7 @@ void haoyida_113_142_effect( int mode)
 			index_colorful_buffer_Move_Pre(0, RGB_LED_NUM/2, MAGIC_SCENE_DATA.magic_rgb[0].r/5,MAGIC_SCENE_DATA.magic_rgb[0].g/5,MAGIC_SCENE_DATA.magic_rgb[0].b/5);
 			index_colorful_buffer_Move_Pre(RGB_LED_NUM/2,RGB_LED_NUM, MAGIC_SCENE_DATA.magic_rgb[0].r/5,MAGIC_SCENE_DATA.magic_rgb[0].g/5,MAGIC_SCENE_DATA.magic_rgb[0].b/5);
 		
-			wlt_ms_delay(magic_rate+100);
+			wlt_ms_delay(magic_rate/5+20);
 			rgb_value_sync(); //输出数据	
 		}
 
@@ -3546,7 +4443,7 @@ void haoyida_143_166_effect( int mode)
 
 
 	rgb_value_sync(); 
-	wlt_ms_delay(magic_rate+100);
+	wlt_ms_delay(magic_rate/5+20);
 
 
 }
@@ -3561,7 +4458,7 @@ void haoyida_167_180_effect( int mode)
 		Move_Pre();
 	
 	rgb_value_sync(); 
-	wlt_ms_delay(magic_rate+100);
+	wlt_ms_delay(magic_rate/5+20);
 
 }
 
@@ -3578,11 +4475,11 @@ void haoyida_181_186_effect( int mode)
 		if(mode_i_2<0) mode_i_2= MAGIC_SCENE_DATA.magicallcnt-1;
 
 		index_colorful_buffer_Move_Back(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].r,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].g,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].b);
-			wlt_ms_delay(magic_rate+50);
+			wlt_ms_delay(magic_rate/5+20);
 		rgb_value_sync(); //输出数据	
 		
     	index_colorful_buffer_Move_Back(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
-		wlt_ms_delay(magic_rate+50);
+		wlt_ms_delay(magic_rate/5+20);
 		rgb_value_sync(); //输出数据	
 
 	
@@ -3594,7 +4491,7 @@ void haoyida_181_186_effect( int mode)
 			
 			if(mode_i>=MAGIC_SCENE_DATA.magicallcnt) mode_i=0;
 			rgbsingleColor(MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
-			wlt_ms_delay(magic_rate+50);
+			wlt_ms_delay(magic_rate/5+20);
 			rgb_value_sync(); //输出数据			
 		}	
 	}
@@ -3605,11 +4502,11 @@ void haoyida_181_186_effect( int mode)
 		if(mode_i_2<0) mode_i_2= MAGIC_SCENE_DATA.magicallcnt-1;
 		
 		index_colorful_buffer_Move_Pre(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].r,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].g,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].b);
-			wlt_ms_delay(magic_rate+50);
+			wlt_ms_delay(magic_rate/5+20);
 		rgb_value_sync(); //输出数据	
 		
 		index_colorful_buffer_Move_Pre(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
-		wlt_ms_delay(magic_rate+50);
+		wlt_ms_delay(magic_rate/5+20);
 		rgb_value_sync(); //输出数据	
 		
 		
@@ -3620,7 +4517,7 @@ void haoyida_181_186_effect( int mode)
 			mode_i++;
 			if(mode_i>=MAGIC_SCENE_DATA.magicallcnt) mode_i=0;
 			rgbsingleColor(MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
-			wlt_ms_delay(magic_rate+50);
+			wlt_ms_delay(magic_rate/5+20);
 			rgb_value_sync(); //输出数据			
 		}
 
@@ -3644,14 +4541,14 @@ void haoyida_187_192_effect( int mode)
 
 		index_colorful_buffer_Move_Back(0, RGB_LED_NUM/2,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].r,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].g,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].b);
 		index_colorful_buffer_Move_Pre( RGB_LED_NUM/2, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].r,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].g,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].b);
-			wlt_ms_delay(magic_rate+50);
+			wlt_ms_delay(magic_rate/5+20);
 		rgb_value_sync(); //输出数据	
 		
     	index_colorful_buffer_Move_Back(0, RGB_LED_NUM/2,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
 		index_colorful_buffer_Move_Pre( RGB_LED_NUM/2, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
 
 		
-		wlt_ms_delay(magic_rate+50);
+		wlt_ms_delay(magic_rate/5+20);
 		rgb_value_sync(); //输出数据	
 
 	
@@ -3663,7 +4560,7 @@ void haoyida_187_192_effect( int mode)
 			
 			if(mode_i>=MAGIC_SCENE_DATA.magicallcnt) mode_i=0;
 			rgbsingleColor(MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
-			wlt_ms_delay(magic_rate+50);
+			wlt_ms_delay(magic_rate/5+20);
 			rgb_value_sync(); //输出数据			
 		}	
 	}
@@ -3675,7 +4572,7 @@ void haoyida_187_192_effect( int mode)
 		
 		index_colorful_buffer_Move_Pre(0, RGB_LED_NUM/2,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].r,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].g,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].b);
 		index_colorful_buffer_Move_Back( RGB_LED_NUM/2, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].r,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].g,MAGIC_SCENE_DATA.magic_rgb[mode_i_2].b);
-			wlt_ms_delay(magic_rate+50);
+			wlt_ms_delay(magic_rate/5+20);
 		rgb_value_sync(); //输出数据	
 		
     	index_colorful_buffer_Move_Pre(0, RGB_LED_NUM/2,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
@@ -3688,7 +4585,7 @@ void haoyida_187_192_effect( int mode)
 			mode_i++;
 			if(mode_i>=MAGIC_SCENE_DATA.magicallcnt) mode_i=0;
 			rgbsingleColor(MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
-			wlt_ms_delay(magic_rate+50);
+			wlt_ms_delay(magic_rate/5+20);
 			rgb_value_sync(); //输出数据			
 		}
 	}
@@ -4602,25 +5499,58 @@ void haoyida_234_mode_init( int modeunite)
 		case 84://反向七彩飘动
 		
 			iotalink_color_transition(7,1,&default_mode[24] , &MAGIC_SCENE_DATA);//解析出颜色
-			for (int i= 0; i<RGB_LED_NUM; i++)//颜色组:MAGIC_SCENE_DATA.magicallcnt（过渡色在解析里加）
+			// for (int i= 0; i<RGB_LED_NUM; i++)//颜色组:MAGIC_SCENE_DATA.magicallcnt（过渡色在解析里加）
+			// {
+			// 	rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[i%7].r,MAGIC_SCENE_DATA.magic_rgb[i%7].g,MAGIC_SCENE_DATA.magic_rgb[(i%7)].b);
+			// }
+			// break;
+
+			for (int i= 0; i<RGB_LED_NUM; i++)
 			{
-				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[i%7].r,MAGIC_SCENE_DATA.magic_rgb[i%7].g,MAGIC_SCENE_DATA.magic_rgb[(i%7)].b);
+				// 每6个灯为一组同色，7色循环
+				uint8_t color_idx = (i / 6) % 7;
+				rgb_colorful_buffer_set(i,
+					MAGIC_SCENE_DATA.magic_rgb[color_idx].r,
+					MAGIC_SCENE_DATA.magic_rgb[color_idx].g,
+					MAGIC_SCENE_DATA.magic_rgb[color_idx].b
+				);
 			}
 			break;
+
 		case 85://正向红绿蓝飘动
 		case 86://反向红绿蓝飘动
 			iotalink_color_transition(3,1,&default_mode[6] , &MAGIC_SCENE_DATA);//解析出颜色
-			for (int i= 0; i<RGB_LED_NUM; i++)//颜色组:MAGIC_SCENE_DATA.magicallcnt（过渡色在解析里加）
+			// for (int i= 0; i<RGB_LED_NUM; i++)//颜色组:MAGIC_SCENE_DATA.magicallcnt（过渡色在解析里加）
+			// {
+			// 	rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[i%3].r,MAGIC_SCENE_DATA.magic_rgb[i%3].g,MAGIC_SCENE_DATA.magic_rgb[(i%3)].b);
+			// }
+			for (int i= 0; i<RGB_LED_NUM; i++)
 			{
-				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[i%3].r,MAGIC_SCENE_DATA.magic_rgb[i%3].g,MAGIC_SCENE_DATA.magic_rgb[(i%3)].b);
+				// 每6个灯为一组同色，7色循环
+				uint8_t color_idx = (i / 6) % 3;
+				rgb_colorful_buffer_set(i,
+					MAGIC_SCENE_DATA.magic_rgb[color_idx].r,
+					MAGIC_SCENE_DATA.magic_rgb[color_idx].g,
+					MAGIC_SCENE_DATA.magic_rgb[color_idx].b
+				);
 			}
 			break;
 		case 87://正向黄青紫飘动
 		case 88://反向黄青紫飘动
 			iotalink_color_transition(3,1,&default_mode[8] , &MAGIC_SCENE_DATA);//解析出颜色
-			for (int i= 0; i<RGB_LED_NUM; i++)//颜色组:MAGIC_SCENE_DATA.magicallcnt（过渡色在解析里加）
+			// for (int i= 0; i<RGB_LED_NUM; i++)//颜色组:MAGIC_SCENE_DATA.magicallcnt（过渡色在解析里加）
+			// {
+			// 	rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[i%3].r,MAGIC_SCENE_DATA.magic_rgb[i%3].g,MAGIC_SCENE_DATA.magic_rgb[(i%3)].b);
+			// }
+			for (int i= 0; i<RGB_LED_NUM; i++)
 			{
-				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[i%3].r,MAGIC_SCENE_DATA.magic_rgb[i%3].g,MAGIC_SCENE_DATA.magic_rgb[(i%3)].b);
+				// 每6个灯为一组同色，7色循环
+				uint8_t color_idx = (i / 6) % 3;
+				rgb_colorful_buffer_set(i,
+					MAGIC_SCENE_DATA.magic_rgb[color_idx].r,
+					MAGIC_SCENE_DATA.magic_rgb[color_idx].g,
+					MAGIC_SCENE_DATA.magic_rgb[color_idx].b
+				);
 			}
 			break;
 //---------------------------------------
@@ -5096,18 +6026,38 @@ void haoyida_234_mode_init( int modeunite)
 			iotalink_color_transition(1,1,&default_mode[67] , &MAGIC_SCENE_DATA);//解析出颜色
 			for (int i= 0; i<RGB_LED_NUM; i++)
 			{
-				if(i%2)
-				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-				else rgb_colorful_buffer_set(i,0,0,0);
+				uint8_t mod = i % 9;
+				if(mod <= 2)
+				{
+					rgb_colorful_values[i][0] = MAGIC_SCENE_DATA.magic_rgb[0].r;
+					rgb_colorful_values[i][1] = MAGIC_SCENE_DATA.magic_rgb[0].g;
+					rgb_colorful_values[i][2] = MAGIC_SCENE_DATA.magic_rgb[0].b;
+				}
+				else
+				{
+					rgb_colorful_values[i][0] = 0;
+					rgb_colorful_values[i][1] = 0;
+					rgb_colorful_values[i][2] = 0;
+				}
 			}
 			break;
 		case 206://绿色跑马
 			iotalink_color_transition(1,1,&default_mode[68] , &MAGIC_SCENE_DATA);//解析出颜色
 			for (int i= 0; i<RGB_LED_NUM; i++)
 			{
-				if(i%2)
-				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-				else rgb_colorful_buffer_set(i,0,0,0);
+				uint8_t mod = i % 9;
+				if(mod <= 2)
+				{
+					rgb_colorful_values[i][0] = MAGIC_SCENE_DATA.magic_rgb[0].r;
+					rgb_colorful_values[i][1] = MAGIC_SCENE_DATA.magic_rgb[0].g;
+					rgb_colorful_values[i][2] = MAGIC_SCENE_DATA.magic_rgb[0].b;
+				}
+				else
+				{
+					rgb_colorful_values[i][0] = 0;
+					rgb_colorful_values[i][1] = 0;
+					rgb_colorful_values[i][2] = 0;
+				}
 			}
 
 			break;
@@ -5115,27 +6065,57 @@ void haoyida_234_mode_init( int modeunite)
 			iotalink_color_transition(1,1,&default_mode[69] , &MAGIC_SCENE_DATA);//解析出颜色
 			for (int i= 0; i<RGB_LED_NUM; i++)
 			{
-				if(i%2)
-				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-				else rgb_colorful_buffer_set(i,0,0,0);
+				uint8_t mod = i % 9;
+				if(mod <= 2)
+				{
+					rgb_colorful_values[i][0] = MAGIC_SCENE_DATA.magic_rgb[0].r;
+					rgb_colorful_values[i][1] = MAGIC_SCENE_DATA.magic_rgb[0].g;
+					rgb_colorful_values[i][2] = MAGIC_SCENE_DATA.magic_rgb[0].b;
+				}
+				else
+				{
+					rgb_colorful_values[i][0] = 0;
+					rgb_colorful_values[i][1] = 0;
+					rgb_colorful_values[i][2] = 0;
+				}
 			}
 			break;
 		case 208://黄色跑马
 			iotalink_color_transition(1,1,&default_mode[70] , &MAGIC_SCENE_DATA);//解析出颜色
 			for (int i= 0; i<RGB_LED_NUM; i++)
 			{
-				if(i%2)
-				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-				else rgb_colorful_buffer_set(i,0,0,0);
+				uint8_t mod = i % 9;
+				if(mod <= 2)
+				{
+					rgb_colorful_values[i][0] = MAGIC_SCENE_DATA.magic_rgb[0].r;
+					rgb_colorful_values[i][1] = MAGIC_SCENE_DATA.magic_rgb[0].g;
+					rgb_colorful_values[i][2] = MAGIC_SCENE_DATA.magic_rgb[0].b;
+				}
+				else
+				{
+					rgb_colorful_values[i][0] = 0;
+					rgb_colorful_values[i][1] = 0;
+					rgb_colorful_values[i][2] = 0;
+				}
 			}
 			break;
 		case 209://青色跑马
 			iotalink_color_transition(1,1,&default_mode[71] , &MAGIC_SCENE_DATA);//解析出颜色
 			for (int i= 0; i<RGB_LED_NUM; i++)
 			{
-				if(i%2)
-				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-				else rgb_colorful_buffer_set(i,0,0,0);
+				uint8_t mod = i % 9;
+				if(mod <= 2)
+				{
+					rgb_colorful_values[i][0] = MAGIC_SCENE_DATA.magic_rgb[0].r;
+					rgb_colorful_values[i][1] = MAGIC_SCENE_DATA.magic_rgb[0].g;
+					rgb_colorful_values[i][2] = MAGIC_SCENE_DATA.magic_rgb[0].b;
+				}
+				else
+				{
+					rgb_colorful_values[i][0] = 0;
+					rgb_colorful_values[i][1] = 0;
+					rgb_colorful_values[i][2] = 0;
+				}
 			}
 
 			break;
@@ -5143,9 +6123,19 @@ void haoyida_234_mode_init( int modeunite)
 			iotalink_color_transition(1,1,&default_mode[72] , &MAGIC_SCENE_DATA);//解析出颜色
 			for (int i= 0; i<RGB_LED_NUM; i++)
 			{
-				if(i%2)
-				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-				else rgb_colorful_buffer_set(i,0,0,0);
+				uint8_t mod = i % 9;
+				if(mod <= 2)
+				{
+					rgb_colorful_values[i][0] = MAGIC_SCENE_DATA.magic_rgb[0].r;
+					rgb_colorful_values[i][1] = MAGIC_SCENE_DATA.magic_rgb[0].g;
+					rgb_colorful_values[i][2] = MAGIC_SCENE_DATA.magic_rgb[0].b;
+				}
+				else
+				{
+					rgb_colorful_values[i][0] = 0;
+					rgb_colorful_values[i][1] = 0;
+					rgb_colorful_values[i][2] = 0;
+				}
 			}
 
 			break;
@@ -5153,9 +6143,19 @@ void haoyida_234_mode_init( int modeunite)
 			iotalink_color_transition(1,1,&default_mode[73] , &MAGIC_SCENE_DATA);//解析出颜色
 			for (int i= 0; i<RGB_LED_NUM; i++)
 			{
-				if(i%2)
-				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-				else rgb_colorful_buffer_set(i,0,0,0);
+				uint8_t mod = i % 9;
+				if(mod <= 2)
+				{
+					rgb_colorful_values[i][0] = MAGIC_SCENE_DATA.magic_rgb[0].r;
+					rgb_colorful_values[i][1] = MAGIC_SCENE_DATA.magic_rgb[0].g;
+					rgb_colorful_values[i][2] = MAGIC_SCENE_DATA.magic_rgb[0].b;
+				}
+				else
+				{
+					rgb_colorful_values[i][0] = 0;
+					rgb_colorful_values[i][1] = 0;
+					rgb_colorful_values[i][2] = 0;
+				}
 			}
 
 			break;
@@ -5369,6 +6369,8 @@ unsigned char  default_scene[33+1][38]=
 			}
 				break;
 			case 16: // 海洋：青蓝色流动 待优化颜色
+
+				rgb_colorful_buffer_clean();
 			
 				iotalink_color_transition(4,5,&default_scene[16] , &MAGIC_SCENE_DATA);//解析出颜色
 				//iotalink_magic_scene_static();//写入颜色
@@ -5380,6 +6382,8 @@ unsigned char  default_scene[33+1][38]=
 			
 				break;
 			case 17: // 森林：绿黄色流动
+
+				rgb_colorful_buffer_clean();
 			
 				iotalink_color_transition(4,5,&default_scene[17] , &MAGIC_SCENE_DATA);//解析出颜色
 			 ///	iotalink_magic_scene_static();//写入颜色
@@ -5549,7 +6553,7 @@ void iotalink_magic_lantern_process (void * argv)
 
 					case 4://烛光
 						wlt_candlelight();
-						wlt_ms_delay(magic_rate*0.35+2);
+						// wlt_ms_delay(magic_rate*0.35+2);
 						break;
 
 					case 5: // 烟花
@@ -5578,7 +6582,7 @@ void iotalink_magic_lantern_process (void * argv)
 
 					case 11: // 彩虹：
 						colorful_rainbow_run();
-						wlt_ms_delay(magic_rate*1+20);
+						// wlt_ms_delay(magic_rate*1+20);
 						break;
 
 					case 12: // 电影：青蓝色静态oo
@@ -5611,13 +6615,13 @@ void iotalink_magic_lantern_process (void * argv)
 					break;
 						
 					case 16: // 海洋：青蓝色流动 
-						Move_Mun_Back(20);
+						Move_Mun_Back(36);
 						rgb_value_sync(); 
-						wlt_ms_delay(magic_rate*0.5+8);		
+						wlt_ms_delay(magic_rate*0.5+10);		
 						break;
 
 					case 17: // 森林：绿黄色流动
-						Move_Mun_Back(20);
+						Move_Mun_Back(36);
 						rgb_value_sync();
 						wlt_ms_delay(magic_rate*0.3 + 5);
 						break;

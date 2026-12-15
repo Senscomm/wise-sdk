@@ -52,7 +52,7 @@ typedef struct ws2812_pixel
 } ws2812_pixel_t;
 
 //uint8_t rgb_colorful_values[20][3];
-extern u8 rgb_colorful_values[120+1][3];
+extern u8 rgb_colorful_values[36+1][3];
 
 #define SPI_EVENT_DEMO_ENABLE	(1)
 #if SPI_EVENT_DEMO_ENABLE
@@ -82,7 +82,8 @@ static void spi_event_build()
 	evt.type = 120;
 	for (uint8_t pixel_idx = 0; pixel_idx < WS2812_PIXEL_NUM; pixel_idx++) {
 		// 实现1:3映射，将前12个像素的颜色数据复制到36个灯珠
-		uint8_t original_idx = pixel_idx / 3;
+		// uint8_t original_idx = pixel_idx / 3;
+		uint8_t original_idx = pixel_idx;
 		evt.rgb[pixel_idx].red = rgb_colorful_values[original_idx][0];
 		evt.rgb[pixel_idx].green = rgb_colorful_values[original_idx][1];
 		evt.rgb[pixel_idx].blue = rgb_colorful_values[original_idx][2];
@@ -514,7 +515,8 @@ void rgb_value_sync(void)
 		ws2812_pixel_t expanded_pixels[WS2812_PIXEL_NUM];
 		for (uint8_t pixel_idx = 0; pixel_idx < WS2812_PIXEL_NUM; pixel_idx++) {
 			// 实现1:3映射，将前12个像素的颜色数据复制到36个灯珠
-			uint8_t original_idx = pixel_idx / 3;
+			// uint8_t original_idx = pixel_idx / 3;
+			uint8_t original_idx = pixel_idx;
 			expanded_pixels[pixel_idx].red = rgb_colorful_values[original_idx][0];
 			expanded_pixels[pixel_idx].green = rgb_colorful_values[original_idx][1];
 			expanded_pixels[pixel_idx].blue = rgb_colorful_values[original_idx][2];
