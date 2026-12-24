@@ -344,42 +344,20 @@ void  Move_Back (void)
 // 	rgb_colorful_values[0][1]=temp[1];
 // 	rgb_colorful_values[0][2]=temp[2];
 
-	unsigned char temp[3*3] = {0};  // 缓存最前面3个点
-    unsigned char j;
-
-    // 先保存 0,1,2 这3个点的RGB
-    temp[0] = rgb_colorful_values[0][0];
-    temp[1] = rgb_colorful_values[0][1];
-    temp[2] = rgb_colorful_values[0][2];
-
-    temp[3] = rgb_colorful_values[1][0];
-    temp[4] = rgb_colorful_values[1][1];
-    temp[5] = rgb_colorful_values[1][2];
-
-    temp[6] = rgb_colorful_values[2][0];
-    temp[7] = rgb_colorful_values[2][1];
-    temp[8] = rgb_colorful_values[2][2];
-
-    // 整体向前（左）搬移：j从0开始，拿 j+3 的值覆盖 j
-    for (j = 0; j < RGB_LED_NUM - 3; j++)
-    {
-        rgb_colorful_values[j][0] = rgb_colorful_values[j+3][0];
-        rgb_colorful_values[j][1] = rgb_colorful_values[j+3][1];
-        rgb_colorful_values[j][2] = rgb_colorful_values[j+3][2];
-    }
-
-    // 前面移出的3个点，补到灯带尾部
-    rgb_colorful_values[RGB_LED_NUM - 3][0] = temp[0];
-    rgb_colorful_values[RGB_LED_NUM - 3][1] = temp[1];
-    rgb_colorful_values[RGB_LED_NUM - 3][2] = temp[2];
-
-    rgb_colorful_values[RGB_LED_NUM - 2][0] = temp[3];
-    rgb_colorful_values[RGB_LED_NUM - 2][1] = temp[4];
-    rgb_colorful_values[RGB_LED_NUM - 2][2] = temp[5];
-
-    rgb_colorful_values[RGB_LED_NUM - 1][0] = temp[6];
-    rgb_colorful_values[RGB_LED_NUM - 1][1] = temp[7];
-    rgb_colorful_values[RGB_LED_NUM - 1][2] = temp[8];
+	unsigned char temp[3]={0};
+	unsigned char j;
+	temp[0]=rgb_colorful_values[RGB_LED_NUM-1][0];
+	temp[1]=rgb_colorful_values[RGB_LED_NUM-1][1];
+	temp[2]=rgb_colorful_values[RGB_LED_NUM-1][2];
+	for (j = RGB_LED_NUM-1; j>0 ; j--)
+	{
+		rgb_colorful_values[j][0] =rgb_colorful_values[j-1][0] ;
+		rgb_colorful_values[j][1] =rgb_colorful_values[j-1][1] ;
+		rgb_colorful_values[j][2] =rgb_colorful_values[j-1][2] ;
+	}
+	rgb_colorful_values[0][0]=temp[0];
+	rgb_colorful_values[0][1]=temp[1];
+	rgb_colorful_values[0][2]=temp[2];
 }
 
  //在  下标x后 插入某值rgb    ，其他值后移
@@ -3966,12 +3944,9 @@ void haoyida_magic_flow_effect( int mode)
 void haoyida_shade_light_transition(bool dir)
 {
 
-	static u8 sv[] = {0,3,4,5,6, 
-					  10,12,15,20, 30,
-					  30, 32,38,40,45,
-					  50, 45,40,38,32,
-					  30, 20,15,12,10,
-					  6,5 ,4,3,0};
+	// 亮度曲线按 36 颗灯珠补齐(原 30 项导致后 6 点越界读取随机内存)
+	static u8 sv[] = {0,3,4,5,6,10,12,15,20,25,30,32,38,40,45,48,50,48,
+					  45,40,38,32,30,25,20,15,12,10,6,5,4,3,2,1,0,0};
 
 //	static u8 sv[] = {0,8,20,50,20,8,0,8,20,50,20,8,0};//亮度直接流动
 	static int i ,j,  K ;//颜色
@@ -3987,12 +3962,12 @@ void haoyida_shade_light_transition(bool dir)
 			Array_Color_Move_Back(0,sizeof(sv),sv);
 			for (i=0;i<RGB_LED_NUM;i++)
 			{
-				hsv_to_rgb(&r, &g, &b, sh[i] , 100, sv[i]/2);
+				hsv_to_rgb(&r, &g, &b, sh[i] , 100, sv[i]*2);
 				rgb_colorful_buffer_set(i ,r ,g  , b ); //写入当前点rgb	 
 			}
 			rgb_value_sync();// 
 
-			wlt_ms_delay(magic_rate*0.5+20);
+			wlt_ms_delay(105 - sg_light_ctrl_data.speed);//速度联动APP/BLE下发(0-100),越大越快
 		}
 	}
     else 	
@@ -4007,12 +3982,12 @@ void haoyida_shade_light_transition(bool dir)
 			Array_Color_Move_Pre(0,sizeof(sv),sv);
 			for (i=0;i<RGB_LED_NUM;i++)
 			{
-				hsv_to_rgb(&r, &g, &b, sh[i] , 100, sv[i]/2);
+				hsv_to_rgb(&r, &g, &b, sh[i] , 100, sv[i]*2);
 				rgb_colorful_buffer_set(i ,r ,g  , b ); //写入当前点rgb	 
 			}
 			rgb_value_sync();// 
 
-			wlt_ms_delay(magic_rate*0.5+20);
+			wlt_ms_delay(105 - sg_light_ctrl_data.speed);//速度联动APP/BLE下发(0-100),越大越快
 		}
 	}
 
@@ -4026,47 +4001,66 @@ void haoyida_shade_light_transition(bool dir)
 
 }
 // 明暗过渡x色 9-22
+// 明暗过渡x色 9-22: 每6点同色色块流动, 六色推过后目标色推满替换
 void haoyida_shade_light_transition_xse( int mode)
 {
-	hsv_h_t sh[]={0,120,240,240,30,300,377};
-	if(mode<21)
-	hsv_to_rgb(&r, &g, &b, sh[(mode-9)/2] , 100, 100);
-	else //白色
-	hsv_to_rgb(&r, &g, &b, 0 , 0, 100);	
+	static u8 xse_step = 0;        // 0-5: 六色色块依次推入; 6-11: 目标色推满
+	static u8 xse_last_mode = 0;
+	const u8 flow_rgb[6][3] = {
+		{255,  0,  0},  // 红
+		{255,127,  0},  // 橙
+		{255,255,  0},  // 黄
+		{  0,255,  0},  // 绿
+		{  0,255,255},  // 青
+		{255,  0,255}   // 紫
+	};
+	hsv_h_t sh[]={0,120,240,180,60,300,377};
+	u8 rr, gg, bb;
+	int n;
 
-	for (int i= 0; i<MAGIC_SCENE_DATA.magicallcnt; i++)//颜色组
+	if (sg_light_ctrl_data.custome_unit != mode)
 	{
-		if (sg_light_ctrl_data.custome_unit!=mode)
-		{
-			return ;
-	    }
-		if(mode%2)
-		{
-			
-			index_rgb_Move_Back(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[i].r,MAGIC_SCENE_DATA.magic_rgb[i].g,MAGIC_SCENE_DATA.magic_rgb[i].b);
-			iotalink_rgb_relax_2(20);
-			index_rgb_Move_Back(0, RGB_LED_NUM, r, g, b);
-			iotalink_rgb_relax_2(20);
-
-		}
-		else 
-		{
-
-			index_rgb_Move_Pre(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[i].r,MAGIC_SCENE_DATA.magic_rgb[i].g,MAGIC_SCENE_DATA.magic_rgb[i].b);
-			iotalink_rgb_relax_2(20);
-			index_rgb_Move_Pre(0, RGB_LED_NUM, r, g, b);
-			iotalink_rgb_relax_2(20);
-
-		}
-
-
-
-
-	//	index_rgb_Move_Back(0, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[i].r,MAGIC_SCENE_DATA.magic_rgb[i].g,MAGIC_SCENE_DATA.magic_rgb[i].b);
-	//	iotalink_rgb_relax();
+		return;
+	}
+	/* 场景切换时重置进度 */
+	if (xse_last_mode != mode)
+	{
+		xse_last_mode = mode;
+		xse_step = 0;
 	}
 
-	
+	/* 目标色: case9-20 按场景取色相, case21-22 白色 */
+	if(mode<21)
+		hsv_to_rgb(&r, &g, &b, sh[(mode-9)/2] , 100, 100);
+	else
+		hsv_to_rgb(&r, &g, &b, 0 , 0, 100);
+
+	/* 前6步推六彩色, 后6步推目标色 */
+	if (xse_step < 6)
+	{
+		rr = flow_rgb[xse_step][0];
+		gg = flow_rgb[xse_step][1];
+		bb = flow_rgb[xse_step][2];
+	}
+	else
+	{
+		rr = r;
+		gg = g;
+		bb = b;
+	}
+
+	/* 一次推入 6 颗同色色块, 再平滑过渡显示 */
+	for (n = 0; n < 6; n++)
+	{
+		if (mode%2)
+			index_rgb_Move_Back(0, RGB_LED_NUM, rr, gg, bb);
+		else
+			index_rgb_Move_Pre(0, RGB_LED_NUM, rr, gg, bb);
+	}
+	iotalink_rgb_relax_2(20);
+
+	xse_step++;
+	if (xse_step >= 12) xse_step = 0;
 }
 
 // 拖尾 23-38
@@ -4079,7 +4073,7 @@ void haoyida_tuowei_transition( int mode)
 	if(mode==37||mode == 38 ) ss= 0;//白色
 
 	mode_k++;
-	if(mode_k==RGB_LED_NUM/2)//一半颜色块
+	if(mode_k>=RGB_LED_NUM)//整圈换色
 ////	if(sv[0]==0)
 	{
 		mode_k=0;
@@ -4092,13 +4086,9 @@ void haoyida_tuowei_transition( int mode)
 //流动下一个再变
     if(mode%2)	
     {
-		static u8 sv[] = {
-							0,1,2,3,5, 
-						  10,12,15,20, 30,
-						  30, 32,38,40,45,
-						  0,1,2,3,5, 
-						  10,12,15,20, 30,
-						  30, 32,38,40,45};
+		// 亮度曲线按 36 颗灯珠补齐(原 30 项导致后 6 点越界)
+		static u8 sv[] = {0,1,2,3,5,8,10,12,15,20,25,30,30,32,35,38,40,45,
+						  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
 
 		
 		index_hsv_Move_Back(0,RGB_LED_NUM, MAGIC_SCENE_DATA.magic_hsv[mode_i].sh,0,0);
@@ -4107,23 +4097,19 @@ void haoyida_tuowei_transition( int mode)
 			Array_Color_Move_Back(0,sizeof(sv),sv);
 			for (i=0;i<RGB_LED_NUM;i++)
 			{
-				hsv_to_rgb(&r, &g, &b, sh[i] , ss, sv[i]/2);
+				hsv_to_rgb(&r, &g, &b, sh[i] , ss, sv[i]*20/9);
 				rgb_colorful_buffer_set(i ,r ,g  , b ); //写入当前点rgb	 
 			}
 			rgb_value_sync();// 
 
-			wlt_ms_delay(magic_rate*0.5+20);
+			wlt_ms_delay((330 - sg_light_ctrl_data.speed*2)/5);
 		}
 	}
     else 	
     {
-			static u8 sv[] = {
-							 45,40,38,32,30,
-					 		 30, 20,15,12,10,
-					 		 6,5 ,4,3,0,
-					 		 45,40,38,32,30,
-					 		 30, 20,15,12,10,
-					 		 6,5 ,4,3,0};
+			// 亮度曲线按 36 颗灯珠补齐(原 30 项导致后 6 点越界)
+		static u8 sv[] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+						  45,40,38,35,32,30,30,25,20,15,12,10,8,5,3,2,1,0};
 		
 		index_hsv_Move_Pre(0,RGB_LED_NUM, MAGIC_SCENE_DATA.magic_hsv[mode_i].sh,0,0);
 
@@ -4133,12 +4119,12 @@ void haoyida_tuowei_transition( int mode)
 			Array_Color_Move_Pre(0,sizeof(sv),sv);
 			for (i=0;i<RGB_LED_NUM;i++)
 			{
-				hsv_to_rgb(&r, &g, &b, sh[i] , ss, sv[i]/2);
+				hsv_to_rgb(&r, &g, &b, sh[i] , ss, sv[i]*20/9);
 				rgb_colorful_buffer_set(i ,r ,g  , b ); //写入当前点rgb	 
 			}
 			rgb_value_sync();// 
 
-			wlt_ms_delay(magic_rate*0.5+20);
+			wlt_ms_delay((330 - sg_light_ctrl_data.speed*2)/5);
 		}
 	}
 
@@ -4318,15 +4304,17 @@ void haoyida_89_112_effect( int mode)
     
 
 		
-		index_colorful_buffer_Move_Back(RGB_LED_NUM/2, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
+		for(int n=0;n<3;n++)//3点同色
+			index_colorful_buffer_Move_Back(RGB_LED_NUM/2, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
 		
 		mode_i++;	
 		if(mode_i>=MAGIC_SCENE_DATA.magicallcnt) mode_i=0;
-		index_colorful_buffer_Move_Back(0, RGB_LED_NUM/2,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
+		for(int n=0;n<3;n++)//3点同色
+			index_colorful_buffer_Move_Back(0, RGB_LED_NUM/2,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
 		wlt_ms_delay(magic_rate/5+20);
 		rgb_value_sync(); //输出数据	
 		
-		for(int i =0;i<RGB_LED_NUM/2-1 ;i++)//
+		for(int i =0;i<RGB_LED_NUM/2-3 ;i++)//
 		{
 
 			
@@ -4344,17 +4332,19 @@ void haoyida_89_112_effect( int mode)
 		
 		
 
-		index_colorful_buffer_Move_Pre(0, RGB_LED_NUM/2,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
+		for(int n=0;n<3;n++)//3点同色
+			index_colorful_buffer_Move_Pre(0, RGB_LED_NUM/2,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
 		mode_i++;	
 		if(mode_i>=MAGIC_SCENE_DATA.magicallcnt) mode_i=0;
 
-		index_colorful_buffer_Move_Pre(RGB_LED_NUM/2, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
+		for(int n=0;n<3;n++)//3点同色
+			index_colorful_buffer_Move_Pre(RGB_LED_NUM/2, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
 
 		
 		wlt_ms_delay(magic_rate/5+20);
 		rgb_value_sync(); //输出数据	
 		
-		for(int i =0;i<RGB_LED_NUM/2-1 ;i++)//
+		for(int i =0;i<RGB_LED_NUM/2-3 ;i++)//
 		{
 		
 			
@@ -4383,15 +4373,17 @@ void haoyida_113_142_effect( int mode)
     
 
 		
-		index_colorful_buffer_Move_Back(RGB_LED_NUM/2, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
+		for(int n=0;n<3;n++)//3点同色
+			index_colorful_buffer_Move_Back(RGB_LED_NUM/2, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
 		
 		mode_i++;	
 		if(mode_i>=MAGIC_SCENE_DATA.magicallcnt) mode_i=1;
-		index_colorful_buffer_Move_Back(0, RGB_LED_NUM/2,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
-		wlt_ms_delay(magic_rate+100);
+		for(int n=0;n<3;n++)//3点同色
+			index_colorful_buffer_Move_Back(0, RGB_LED_NUM/2,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
+		wlt_ms_delay(magic_rate/5+20);//修复插点后停顿155ms:与推动帧一致
 		rgb_value_sync(); //输出数据	
-		
-		for(int i =0;i<RGB_LED_NUM/2-1 ;i++)//
+	
+		for(int i =0;i<RGB_LED_NUM/2-3 ;i++)//
 		{
 
 			index_colorful_buffer_Move_Back(0, RGB_LED_NUM/2, MAGIC_SCENE_DATA.magic_rgb[0].r/5,MAGIC_SCENE_DATA.magic_rgb[0].g/5,MAGIC_SCENE_DATA.magic_rgb[0].b/5);
@@ -4407,16 +4399,18 @@ void haoyida_113_142_effect( int mode)
 	{
 		
 
-		index_colorful_buffer_Move_Pre(0, RGB_LED_NUM/2,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
+		for(int n=0;n<3;n++)//3点同色
+			index_colorful_buffer_Move_Pre(0, RGB_LED_NUM/2,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
 		mode_i++;	
 		if(mode_i>=MAGIC_SCENE_DATA.magicallcnt) mode_i=1;
 
-		index_colorful_buffer_Move_Pre(RGB_LED_NUM/2, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
+		for(int n=0;n<3;n++)//3点同色
+			index_colorful_buffer_Move_Pre(RGB_LED_NUM/2, RGB_LED_NUM,MAGIC_SCENE_DATA.magic_rgb[mode_i].r,MAGIC_SCENE_DATA.magic_rgb[mode_i].g,MAGIC_SCENE_DATA.magic_rgb[mode_i].b);
 
 		wlt_ms_delay(magic_rate/5+20);
 		rgb_value_sync(); //输出数据	
 		
-		for(int i =0;i<RGB_LED_NUM/2-1 ; i++)//
+		for(int i =0;i<RGB_LED_NUM/2-3 ; i++)//
 		{
 		
 			index_colorful_buffer_Move_Pre(0, RGB_LED_NUM/2, MAGIC_SCENE_DATA.magic_rgb[0].r/5,MAGIC_SCENE_DATA.magic_rgb[0].g/5,MAGIC_SCENE_DATA.magic_rgb[0].b/5);
@@ -4599,9 +4593,10 @@ void  haoyida_214_220_effect(void)
 	static s32 diffRed ,diffGreen,diffBlue;
 	static u8 magicunit_bak = 0;
 
-	static u8 sv[] = {0,6, 20,50,20,6,0,
-					     6,20,50,20,6,0,
-					      6,20,50,20,6,0};
+	// 亮度曲线按 36 颗灯珠补齐(原 19 项导致后 17 点越界)
+	static u8 sv[] = {0,3,6,12,20,35,50,35,20,12,6,3,
+					  0,3,6,12,20,35,50,35,20,12,6,3,
+					  0,3,6,12,20,35,50,35,20,12,6,3};
 	static int i ,j, k ;//颜色
 
 	Array_Color_Move_Back(0,sizeof(sv),sv);
@@ -4671,9 +4666,9 @@ void haoyida_221_228_effect(void)
 		{
 			int pos;
 			if (j == 0)
-				pos = interval - i;    // 左侧
+				pos = interval - 1 - i;    // 左侧(双中心 17/18, i=17 时到点0)
 			else
-				pos = interval + i;    // 右侧
+				pos = interval + i;        // 右侧(i=17 时到点35)
 
 			// 边界保护，防止越界
 			if (pos >= 0 && pos < RGB_LED_NUM)
@@ -4699,7 +4694,7 @@ void haoyida_221_228_effect(void)
 			{
 				int pos;
 				if (j == 0)
-					pos = interval - i;
+					pos = interval - 1 - i;    // 左侧(双中心 17/18)
 				else
 					pos = interval + i;
 
@@ -4727,9 +4722,9 @@ void haoyida_221_228_effect(void)
 	{
 		int pos;
 		if (j == 0)
-			pos = interval - num;    // 左侧当前终点
+			pos = interval - 1 - num;    // 左侧当前终点(双中心 17/18)
 		else
-			pos = interval + num;    // 右侧当前终点
+			pos = interval + num;        // 右侧当前终点
 
 		if (pos >= 0 && pos < RGB_LED_NUM)
 			rgb_colorful_buffer_set(pos, MAGIC_SCENE_DATA.magic_rgb[color_i].r,MAGIC_SCENE_DATA.magic_rgb[color_i].g,MAGIC_SCENE_DATA.magic_rgb[color_i].b);
@@ -4941,9 +4936,10 @@ void haoyida_234_mode_deal( int modeunite)
 		case 164:
 		case 165:
 		case 166:
-		case 167:
 			haoyida_143_166_effect(modeunite);
+			break;
 
+		case 167:
 		case 168:
 		case 169:
 		case 170:
@@ -5332,40 +5328,48 @@ void haoyida_234_mode_init( int modeunite)
 		case 23://正向七彩拖尾
 		case 24://反向七彩拖尾
 			iotalink_color_transition(7,1,&default_mode[24] , &MAGIC_SCENE_DATA);//解析出颜色
+			mode_i = 0; mode_k = 0;  // 重置静态变量
 			
 			break;
 		case 25://正向红色拖尾
 		case 26://反向红色拖尾
 			iotalink_color_transition(1,1,&default_mode[26] , &MAGIC_SCENE_DATA);//解析出颜色
+			mode_i = 0; mode_k = 0;  // 重置静态变量
 		
 			break;
 		case 27://正向绿色拖尾
 		case 28://反向绿色拖尾
 			iotalink_color_transition(1,1,&default_mode[28] , &MAGIC_SCENE_DATA);//解析出颜色
+			mode_i = 0; mode_k = 0;  // 重置静态变量
 			
 		
 			break;
 		case 29://正向蓝色拖尾
 		case 30://反向蓝色拖尾
 			iotalink_color_transition(1,1,&default_mode[30] , &MAGIC_SCENE_DATA);//解析出颜色
+			mode_i = 0; mode_k = 0;  // 重置静态变量
 		
 			
 			break;
 		case 31://正向黄色拖尾
 		case 32://反向黄色拖尾
 			iotalink_color_transition(1,1,&default_mode[32] , &MAGIC_SCENE_DATA);//解析出颜色
+			mode_i = 0; mode_k = 0;  // 重置静态变量
 			break;
 		case 33://正向青色拖尾
 		case 34://反向青色拖尾
 			iotalink_color_transition(1,1,&default_mode[34] , &MAGIC_SCENE_DATA);//解析出颜色
+			mode_i = 0; mode_k = 0;  // 重置静态变量
 			break;
 		case 35://正向紫色拖尾
 		case 36://反向紫色拖尾
 			iotalink_color_transition(1,1,&default_mode[36] , &MAGIC_SCENE_DATA);//解析出颜色
+			mode_i = 0; mode_k = 0;  // 重置静态变量
 			break;
 		case 37://正向白色拖尾
 		case 38://反向白色拖尾
 			iotalink_color_transition(1,1,&default_mode[38] , &MAGIC_SCENE_DATA);//解析出颜色
+			mode_i = 0; mode_k = 0;  // 重置静态变量
 			break;
 //流水
 		case 39://正向七彩流水
@@ -5445,36 +5449,64 @@ void haoyida_234_mode_init( int modeunite)
 		case 64://红色拉幕
 			mode_i = 0; mode_k = 0;  // 重置静态变量
 			iotalink_color_transition(1,1,&default_mode[26] , &MAGIC_SCENE_DATA);//解析出颜色
+			MAGIC_SCENE_DATA.magic_rgb[1].r = 0;
+			MAGIC_SCENE_DATA.magic_rgb[1].g = 0;
+			MAGIC_SCENE_DATA.magic_rgb[1].b = 0;
+			MAGIC_SCENE_DATA.magicallcnt = 2;
 			break;
 		case 65://绿色闭幕
 		case 66://绿色拉幕
 			mode_i = 0; mode_k = 0;  // 重置静态变量
 			iotalink_color_transition(1,1,&default_mode[28] , &MAGIC_SCENE_DATA);//解析出颜色
+			MAGIC_SCENE_DATA.magic_rgb[1].r = 0;
+			MAGIC_SCENE_DATA.magic_rgb[1].g = 0;
+			MAGIC_SCENE_DATA.magic_rgb[1].b = 0;
+			MAGIC_SCENE_DATA.magicallcnt = 2;
 			break;
 		case 67://蓝色闭幕
 		case 68://蓝色拉幕
 			mode_i = 0; mode_k = 0;  // 重置静态变量
 			iotalink_color_transition(1,1,&default_mode[30] , &MAGIC_SCENE_DATA);//解析出颜色
+			MAGIC_SCENE_DATA.magic_rgb[1].r = 0;
+			MAGIC_SCENE_DATA.magic_rgb[1].g = 0;
+			MAGIC_SCENE_DATA.magic_rgb[1].b = 0;
+			MAGIC_SCENE_DATA.magicallcnt = 2;
 			break;
 		case 69://黄色闭幕
 		case 70://黄色拉幕
 			mode_i = 0; mode_k = 0;  // 重置静态变量
 			iotalink_color_transition(1,1,&default_mode[32] , &MAGIC_SCENE_DATA);//解析出颜色
+			MAGIC_SCENE_DATA.magic_rgb[1].r = 0;
+			MAGIC_SCENE_DATA.magic_rgb[1].g = 0;
+			MAGIC_SCENE_DATA.magic_rgb[1].b = 0;
+			MAGIC_SCENE_DATA.magicallcnt = 2;
 			break;
 		case 71://青色闭幕
 		case 72://青色拉幕
 			mode_i = 0; mode_k = 0;  // 重置静态变量
 			iotalink_color_transition(1,1,&default_mode[34] , &MAGIC_SCENE_DATA);//解析出颜色
+			MAGIC_SCENE_DATA.magic_rgb[1].r = 0;
+			MAGIC_SCENE_DATA.magic_rgb[1].g = 0;
+			MAGIC_SCENE_DATA.magic_rgb[1].b = 0;
+			MAGIC_SCENE_DATA.magicallcnt = 2;
 			break;
 		case 73://紫色闭幕
 		case 74://紫色拉幕
 			mode_i = 0; mode_k = 0;  // 重置静态变量
 			iotalink_color_transition(1,1,&default_mode[36] , &MAGIC_SCENE_DATA);//解析出颜色
+			MAGIC_SCENE_DATA.magic_rgb[1].r = 0;
+			MAGIC_SCENE_DATA.magic_rgb[1].g = 0;
+			MAGIC_SCENE_DATA.magic_rgb[1].b = 0;
+			MAGIC_SCENE_DATA.magicallcnt = 2;
 			break;
 		case 75://白色闭幕
 		case 76://白色拉幕
 			mode_i = 0; mode_k = 0;  // 重置静态变量
 			iotalink_color_transition(1,1,&default_mode[38] , &MAGIC_SCENE_DATA);//解析出颜色
+			MAGIC_SCENE_DATA.magic_rgb[1].r = 0;
+			MAGIC_SCENE_DATA.magic_rgb[1].g = 0;
+			MAGIC_SCENE_DATA.magic_rgb[1].b = 0;
+			MAGIC_SCENE_DATA.magicallcnt = 2;
 			break;
 
 		
@@ -5738,114 +5770,162 @@ void haoyida_234_mode_init( int modeunite)
 		case 144://反向白红白流动
 			iotalink_color_transition(2,1,&default_mode[74] , &MAGIC_SCENE_DATA);//解析出颜色
 			
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(3,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(1,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);		
-			rgb_colorful_buffer_set(2,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			for(int i=0;i<RGB_LED_NUM;i++) rgb_colorful_buffer_set(i,0,0,0);//先清0防串色
+			for(int i=0;i<RGB_LED_NUM;i++)
+			{
+				int m = i % 12;
+				if(m < 3) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);//3色0
+				else if(m < 6) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);//3色1
+				else rgb_colorful_buffer_set(i,0,0,0);//6黑
+			}
 
 			
 			break;
 		case 145://正向白绿白流动
 		case 146://反向白绿白流动
 			iotalink_color_transition(2,1,&default_mode[75] , &MAGIC_SCENE_DATA);//解析出颜色
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(3,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(1,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);		
-			rgb_colorful_buffer_set(2,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			for(int i=0;i<RGB_LED_NUM;i++) rgb_colorful_buffer_set(i,0,0,0);//先清0防串色
+			for(int i=0;i<RGB_LED_NUM;i++)
+			{
+				int m = i % 12;
+				if(m < 3) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);//3色0
+				else if(m < 6) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);//3色1
+				else rgb_colorful_buffer_set(i,0,0,0);//6黑
+			}
 
 
 			break;
 		case 147://正向白蓝白流动
 		case 148://反向白蓝白流动
 			iotalink_color_transition(2,1,&default_mode[76] , &MAGIC_SCENE_DATA);//解析出颜色
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(3,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(1,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);		
-			rgb_colorful_buffer_set(2,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			for(int i=0;i<RGB_LED_NUM;i++) rgb_colorful_buffer_set(i,0,0,0);//先清0防串色
+			for(int i=0;i<RGB_LED_NUM;i++)
+			{
+				int m = i % 12;
+				if(m < 3) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);//3色0
+				else if(m < 6) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);//3色1
+				else rgb_colorful_buffer_set(i,0,0,0);//6黑
+			}
 
 
 			break;
 		case 149://正向白黄白流动
 		case 150://反向白黄白流动
 			iotalink_color_transition(2,1,&default_mode[77] , &MAGIC_SCENE_DATA);//解析出颜色
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(3,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(1,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);		
-			rgb_colorful_buffer_set(2,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			for(int i=0;i<RGB_LED_NUM;i++) rgb_colorful_buffer_set(i,0,0,0);//先清0防串色
+			for(int i=0;i<RGB_LED_NUM;i++)
+			{
+				int m = i % 12;
+				if(m < 3) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);//3色0
+				else if(m < 6) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);//3色1
+				else rgb_colorful_buffer_set(i,0,0,0);//6黑
+			}
 
 			break;
 		case 151://正向白青白流动
 		case 152://反向白青白流动
 			iotalink_color_transition(2,1,&default_mode[78] , &MAGIC_SCENE_DATA);//解析出颜色
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(3,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(1,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);		
-			rgb_colorful_buffer_set(2,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			for(int i=0;i<RGB_LED_NUM;i++) rgb_colorful_buffer_set(i,0,0,0);//先清0防串色
+			for(int i=0;i<RGB_LED_NUM;i++)
+			{
+				int m = i % 12;
+				if(m < 3) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);//3色0
+				else if(m < 6) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);//3色1
+				else rgb_colorful_buffer_set(i,0,0,0);//6黑
+			}
 
 			break;
 		case 153://正向白紫白流动
 		case 154://反向白紫白流动
 			iotalink_color_transition(2,1,&default_mode[79] , &MAGIC_SCENE_DATA);//解析出颜色
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(3,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(1,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);		
-			rgb_colorful_buffer_set(2,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			for(int i=0;i<RGB_LED_NUM;i++) rgb_colorful_buffer_set(i,0,0,0);//先清0防串色
+			for(int i=0;i<RGB_LED_NUM;i++)
+			{
+				int m = i % 12;
+				if(m < 3) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);//3色0
+				else if(m < 6) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);//3色1
+				else rgb_colorful_buffer_set(i,0,0,0);//6黑
+			}
 
 
 			break;
 		case 155://正向红白红流动
 		case 156://反向红白红流动
 			iotalink_color_transition(2,1,&default_mode[80] , &MAGIC_SCENE_DATA);//解析出颜色
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(3,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(1,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);		
-			rgb_colorful_buffer_set(2,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			for(int i=0;i<RGB_LED_NUM;i++) rgb_colorful_buffer_set(i,0,0,0);//先清0防串色
+			for(int i=0;i<RGB_LED_NUM;i++)
+			{
+				int m = i % 12;
+				if(m < 3) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);//3色0
+				else if(m < 6) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);//3色1
+				else rgb_colorful_buffer_set(i,0,0,0);//6黑
+			}
 
 			break;
 		case 157://正向绿白绿流动
 		case 158://反向绿白绿流动
 			iotalink_color_transition(2,1,&default_mode[81] , &MAGIC_SCENE_DATA);//解析出颜色
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(3,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(1,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);		
-			rgb_colorful_buffer_set(2,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			for(int i=0;i<RGB_LED_NUM;i++) rgb_colorful_buffer_set(i,0,0,0);//先清0防串色
+			for(int i=0;i<RGB_LED_NUM;i++)
+			{
+				int m = i % 12;
+				if(m < 3) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);//3色0
+				else if(m < 6) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);//3色1
+				else rgb_colorful_buffer_set(i,0,0,0);//6黑
+			}
 
 			break;
 		case 159://正向蓝白蓝流动
 		case 160://反向蓝白蓝流动
 			iotalink_color_transition(2,1,&default_mode[82] , &MAGIC_SCENE_DATA);//解析出颜色
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(3,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(1,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);		
-			rgb_colorful_buffer_set(2,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			for(int i=0;i<RGB_LED_NUM;i++) rgb_colorful_buffer_set(i,0,0,0);//先清0防串色
+			for(int i=0;i<RGB_LED_NUM;i++)
+			{
+				int m = i % 12;
+				if(m < 3) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);//3色0
+				else if(m < 6) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);//3色1
+				else rgb_colorful_buffer_set(i,0,0,0);//6黑
+			}
 
 			break;
 		case 161://正向黄白黄流动
 		case 162://反向黄白黄流动
 			iotalink_color_transition(2,1,&default_mode[83] , &MAGIC_SCENE_DATA);//解析出颜色
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(3,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(1,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);		
-			rgb_colorful_buffer_set(2,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			for(int i=0;i<RGB_LED_NUM;i++) rgb_colorful_buffer_set(i,0,0,0);//先清0防串色
+			for(int i=0;i<RGB_LED_NUM;i++)
+			{
+				int m = i % 12;
+				if(m < 3) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);//3色0
+				else if(m < 6) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);//3色1
+				else rgb_colorful_buffer_set(i,0,0,0);//6黑
+			}
 
 			break;
 		case 163://正向青白青流动
 		case 164://反向青白青流动
 			iotalink_color_transition(2,1,&default_mode[84] , &MAGIC_SCENE_DATA);//解析出颜色
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(3,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(1,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);		
-			rgb_colorful_buffer_set(2,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			for(int i=0;i<RGB_LED_NUM;i++) rgb_colorful_buffer_set(i,0,0,0);//先清0防串色
+			for(int i=0;i<RGB_LED_NUM;i++)
+			{
+				int m = i % 12;
+				if(m < 3) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);//3色0
+				else if(m < 6) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);//3色1
+				else rgb_colorful_buffer_set(i,0,0,0);//6黑
+			}
 
 
 			break;
 		case 165://正向紫白紫流动
 		case 166://反向紫白紫流动
 			iotalink_color_transition(2,1,&default_mode[85] , &MAGIC_SCENE_DATA);//解析出颜色
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(3,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);
-			rgb_colorful_buffer_set(1,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);		
-			rgb_colorful_buffer_set(2,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			for(int i=0;i<RGB_LED_NUM;i++) rgb_colorful_buffer_set(i,0,0,0);//先清0防串色
+			for(int i=0;i<RGB_LED_NUM;i++)
+			{
+				int m = i % 12;
+				if(m < 3) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r,MAGIC_SCENE_DATA.magic_rgb[0].g,MAGIC_SCENE_DATA.magic_rgb[0].b);//3色0
+				else if(m < 6) rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);//3色1
+				else rgb_colorful_buffer_set(i,0,0,0);//6黑
+			}
 			break;
 //--------------------------------------------------------------------------------------------------------			
 		case 167://正向蓝底绿点跑动
@@ -5853,8 +5933,11 @@ void haoyida_234_mode_init( int modeunite)
 
 			iotalink_color_transition(2,1,&default_mode[86] , &MAGIC_SCENE_DATA);//解析出颜色
 			
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
-			for (int i= 1; i<RGB_LED_NUM; i++)
+			for (int i= 0; i<6; i++)//6点同色
+			{
+				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			}
+			for (int i= 6; i<RGB_LED_NUM; i++)
 			{
 				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r/5,MAGIC_SCENE_DATA.magic_rgb[0].g/5,MAGIC_SCENE_DATA.magic_rgb[0].b/5);
 			}
@@ -5863,8 +5946,11 @@ void haoyida_234_mode_init( int modeunite)
 		case 170://反向红底绿点跑动
 			iotalink_color_transition(2,1,&default_mode[87] , &MAGIC_SCENE_DATA);//解析出颜色
 			
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
-			for (int i= 1; i<RGB_LED_NUM; i++)
+			for (int i= 0; i<6; i++)//6点同色
+			{
+				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			}
+			for (int i= 6; i<RGB_LED_NUM; i++)
 			{
 				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r/5,MAGIC_SCENE_DATA.magic_rgb[0].g/5,MAGIC_SCENE_DATA.magic_rgb[0].b/5);
 			}
@@ -5874,8 +5960,11 @@ void haoyida_234_mode_init( int modeunite)
 		case 172://反向蓝底红点跑动
 			iotalink_color_transition(2,1,&default_mode[88] , &MAGIC_SCENE_DATA);//解析出颜色
 			
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
-			for (int i= 1; i<RGB_LED_NUM; i++)
+			for (int i= 0; i<6; i++)//6点同色
+			{
+				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			}
+			for (int i= 6; i<RGB_LED_NUM; i++)
 			{
 				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r/5,MAGIC_SCENE_DATA.magic_rgb[0].g/5,MAGIC_SCENE_DATA.magic_rgb[0].b/5);
 			}
@@ -5885,8 +5974,11 @@ void haoyida_234_mode_init( int modeunite)
 		case 174://反向黄底青点跑动
 			iotalink_color_transition(2,1,&default_mode[89] , &MAGIC_SCENE_DATA);//解析出颜色
 			
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
-			for (int i= 1; i<RGB_LED_NUM; i++)
+			for (int i= 0; i<6; i++)//6点同色
+			{
+				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			}
+			for (int i= 6; i<RGB_LED_NUM; i++)
 			{
 				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r/5,MAGIC_SCENE_DATA.magic_rgb[0].g/5,MAGIC_SCENE_DATA.magic_rgb[0].b/5);
 			}
@@ -5896,8 +5988,11 @@ void haoyida_234_mode_init( int modeunite)
 		case 176://反向紫底黄点跑动
 			iotalink_color_transition(2,1,&default_mode[90] , &MAGIC_SCENE_DATA);//解析出颜色
 			
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
-			for (int i= 1; i<RGB_LED_NUM; i++)
+			for (int i= 0; i<6; i++)//6点同色
+			{
+				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			}
+			for (int i= 6; i<RGB_LED_NUM; i++)
 			{
 				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r/5,MAGIC_SCENE_DATA.magic_rgb[0].g/5,MAGIC_SCENE_DATA.magic_rgb[0].b/5);
 			}
@@ -5907,8 +6002,11 @@ void haoyida_234_mode_init( int modeunite)
 		case 178://反向黄底白点跑动
 			iotalink_color_transition(2,1,&default_mode[91] , &MAGIC_SCENE_DATA);//解析出颜色
 			
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
-			for (int i= 1; i<RGB_LED_NUM; i++)
+			for (int i= 0; i<6; i++)//6点同色
+			{
+				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			}
+			for (int i= 6; i<RGB_LED_NUM; i++)
 			{
 				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r/5,MAGIC_SCENE_DATA.magic_rgb[0].g/5,MAGIC_SCENE_DATA.magic_rgb[0].b/5);
 			}
@@ -5918,8 +6016,11 @@ void haoyida_234_mode_init( int modeunite)
 		case 180://反向白底黄点跑动
 			iotalink_color_transition(2,1,&default_mode[92] , &MAGIC_SCENE_DATA);//解析出颜色
 			
-			rgb_colorful_buffer_set(0,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
-			for (int i= 1; i<RGB_LED_NUM; i++)
+			for (int i= 0; i<6; i++)//6点同色
+			{
+				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[1].r,MAGIC_SCENE_DATA.magic_rgb[1].g,MAGIC_SCENE_DATA.magic_rgb[1].b);
+			}
+			for (int i= 6; i<RGB_LED_NUM; i++)
 			{
 				rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[0].r/5,MAGIC_SCENE_DATA.magic_rgb[0].g/5,MAGIC_SCENE_DATA.magic_rgb[0].b/5);
 			}
@@ -6359,13 +6460,13 @@ unsigned char  default_scene[33+1][38]=
 				break;
 			case 14: // 流水：白色流动
 				break;
-			case 15: // 睡眠：RGB熄灭，PWM灯亮
+			case 15: // 睡眠：暖光10%常亮，橙光由循环体做呼吸
 			{
-				// RGB灯熄灭
+				// 暖光 10% 常亮
+				wlt_led_pwm_set_duty(LED_PWM_CH_0, 10);
+				// RGB 从熄灭开始，由循环体做橙光呼吸
 				rgb_colorful_buffer_clean();
 				rgb_value_sync();
-				// PWM灯亮起（20%占空比）
-				wlt_led_pwm_set_duty(LED_PWM_CH_0, 20);
 			}
 				break;
 			case 16: // 海洋：青蓝色流动 待优化颜色
@@ -6392,16 +6493,15 @@ unsigned char  default_scene[33+1][38]=
 					rgb_colorful_buffer_set(i,MAGIC_SCENE_DATA.magic_rgb[i].r,MAGIC_SCENE_DATA.magic_rgb[i].g,MAGIC_SCENE_DATA.magic_rgb[i].b);
 				}
 				break;
-			case 18: // 阅读：冷色或RGB白色80%亮度
-				iotalink_color_transition(1,1,&default_scene[18] , &MAGIC_SCENE_DATA);//解析出颜色
-				iotalink_magic_scene_static();//写入颜色
-
-			
+			case 18: // 阅读：暖光100%亮度（与循环体一致，避免进场景闪旧色）
+				rgbsingleColor(0, 0, 0);
+				rgb_value_sync();
+				wlt_led_pwm_set_duty(LED_PWM_CH_0, 100);
 				break;
-			case 19: // 工作：冷色或RGB白色100%亮度
-				iotalink_color_transition(1,1,&default_scene[19] , &MAGIC_SCENE_DATA);//解析出颜色
-				iotalink_magic_scene_static();//写入颜色
-
+			case 19: // 工作：白光40，暖光80%亮度（与循环体一致）
+				rgbsingleColor(100, 100, 100);
+				rgb_value_sync();
+				wlt_led_pwm_set_duty(LED_PWM_CH_0, 80);
 				break;
 			case 20: // 炫彩：七彩流动 不过渡
 				iotalink_color_transition(7,2,&default_scene[20] , &MAGIC_SCENE_DATA);//解析出颜色
@@ -6603,17 +6703,36 @@ void iotalink_magic_lantern_process (void * argv)
 						//colorful_test2_2();
 						break;
 
-				case 15: // 睡眠：RGB熄灭，PWM灯亮
+				case 15: // 睡眠：暖光10%常亮 + 橙光R255/G50淡入淡出呼吸
 				{
-					// RGB灯熄灭
-					rgb_colorful_buffer_clean();
+					/* 橙光呼吸：env 0~200 三角波，每帧 ±1，10ms 一帧，约 4s 周期。
+					 * env=200 时 R=255、G=50；env=0 时熄灭。暖光 PWM 由初始化设为 10% 常亮。
+					 */
+					const u16 breath_max      = 200;
+					const u16 breath_delay_ms = 10;
+					static u16 breath_phase = 0;   // 0:渐亮 1:渐暗
+					static u16 env          = 0;
+
+					if (0 == breath_phase) {
+						env++;
+						if (env >= breath_max) {
+							env = breath_max;
+							breath_phase = 1;
+						}
+					} else {
+						env--;
+						if (env == 0) {
+							breath_phase = 0;
+						}
+					}
+
+					rgbsingleColor((u8)((u32)255u * env / (u32)breath_max),
+					               (u8)((u32)50u  * env / (u32)breath_max), 0);
 					rgb_value_sync();
-					// 睡眠灯：使用低占空比PWM（10%），适合睡眠
-					// 只设置一次PWM，避免频繁重启timer导致闪烁
-					wlt_led_pwm_set_duty(LED_PWM_CH_0, 10);
+					wlt_ms_delay(breath_delay_ms);
 				}
 					break;
-						
+
 					case 16: // 海洋：青蓝色流动 
 						Move_Mun_Back(36);
 						rgb_value_sync(); 
@@ -6626,15 +6745,17 @@ void iotalink_magic_lantern_process (void * argv)
 						wlt_ms_delay(magic_rate*0.3 + 5);
 						break;
 
-					case 18: // 阅读：冷色或RGB白色80%亮度 -
-						singleColor(0,0,60);
+					case 18: // 阅读：暖光100%亮度
+						rgbsingleColor(0, 0, 0);
 						rgb_value_sync();
+						wlt_led_pwm_set_duty(LED_PWM_CH_0, 100);
 						wlt_ms_delay(100);
 						break;
 
-					case 19: // 工作：冷色或RGB白色100%亮度 - 
-						singleColor(0,0,100);
+					case 19: // 工作：白光40，暖光80%亮度
+						rgbsingleColor(100, 100, 100);
 						rgb_value_sync();
+						wlt_led_pwm_set_duty(LED_PWM_CH_0, 80);
 						wlt_ms_delay(100);
 						break;
 

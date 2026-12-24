@@ -551,12 +551,39 @@ void wlt_light_set_rgbcw (unsigned short cold, unsigned short warm,unsigned shor
 
 		int light   =light_bright_get();
 	
-		u8 cw_warm = warm* light/100;
+		/* warm 为色温值(暖光占比), 直接传; 亮度在函数内统一乘, 上层不预乘 */
+		u8 cw_warm = warm* light/100;      /* 暖光 PWM = 色温值 × 亮度 */
 
 		wlt_led_pwm_set_duty(0,cw_warm);
 //		printf("   warm %d	 \n  " ,cw_warm);
 
-		rgbsingleColor(cold,cold,cold);	
+		/* 冷光混光(参考平安灯): cold(冷光占比) × 亮度 = rgb_pct,
+		 * 按 255/255/255 基准系数转 R/G/B(正白), 蓝通道三次方衰减(靠近暖光更快灭),
+		 * 结果传给 rgbsingleColor. 注意 C 的 '^' 是异或, 故用乘法代替幂. */
+		{
+			u16 rgb_pct = (u16)cold * (u16)light / 100u;
+			u16 r_out   = (255u * rgb_pct + 50u) / 100u;
+			u16 g_out   = (255u * rgb_pct + 50u) / 100u;
+			u16 b_pct, b_out;
+
+			/* 蓝光衰减策略:
+			 * - 纯冷光(warm==0, 如 BLE 1D 05 02 W白灯 / Matter 最冷色温):
+			 *   蓝光与 R/G 同比例线性衰减, R:G:B 恒为 255:255:255,
+			 *   调亮度时色温不漂移(即"下发 1D 05 02 时蓝光不衰减").
+			 * - 冷暖混光(warm>0, WCT/CT 平安灯算法):
+			 *   保留三次方衰减, 靠近暖光时蓝通道更快熄灭. */
+			if (warm == 0) {
+				b_pct = rgb_pct;
+			} else {
+				b_pct = (u16)(((u32)rgb_pct * rgb_pct * rgb_pct + 50u) / (100u * 100u));
+			}
+			b_out = (255u * b_pct + 50u) / 100u;
+
+			if (r_out > 255u) r_out = 255u;
+			if (g_out > 255u) g_out = 255u;
+
+			rgbsingleColor((unsigned char)r_out, (unsigned short)g_out, (unsigned char)b_out);
+		}
 		rgb_value_sync();
 	}
 

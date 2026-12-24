@@ -41,6 +41,15 @@ static u8 auto_mode_index = 0;  // 当前灯效索引
 // 	云端或面板控制参数
 light_ctrl_data_t sg_light_ctrl_data;
 
+/* WCT(0x1D 0x05 0x04) APP直传白/黄灯色值:
+ * wct_cold -> 白灯色值(0-100), 送 RGB 三通道同值混白光(rgbsingleColor), 不乘亮度;
+ * wct_warm -> 黄灯色值(0-100), 送暖光 PWM, 由 wlt_light_set_rgbcw 内 ×当前亮度;
+ * wct_direct=1 时 WHITE_MODE 输出用直传值替代 temper 公式推导.
+ * 该状态持续有效, 直到色温/亮度/彩光等其它控制显式覆盖(见 light_temper_set). */
+static u8  wct_direct = 0;
+static u16 wct_cold   = 0;
+static u16 wct_warm   = 0;
+
 //仅仅第一次初始化写入，后面从flash读取
 int iotalink_light_ctrl_data_init(void)
 {
@@ -142,6 +151,7 @@ void light_bright_set(u8 bright)
 
 void light_temper_set(u8 temper)
 {
+	wct_direct = 0;	/* 色温控制优先: 退出 WCT 直传, 恢复 temper 公式推导 */
 	sg_light_ctrl_data.temper = temper;
 	
 	my_printf("light_temper_set==%d \n",temper);
@@ -263,10 +273,11 @@ void light_rgb_sequence_set(LIGHT_RGB_SEQUENCE_E rgb_sequence)
 
 void light_ctrl_data_calculate_cw(u16 temperatue,  bright_data_t *result)
 {
-
-	result->white =   temperatue ;
-	result->warm  = 100 - temperatue;
-
+	/* 统一为"暖光百分比"语义(与平安灯 warm_pct 一致):
+	 * temperatue 越大越暖 -> warm 越大, white(冷光/RGB混白) 越小.
+	 * 例: temper=0 -> 全冷光(c=100,w=0); temper=100 -> 全暖光(c=0,w=100). */
+	result->warm  = (temperatue > 100) ? 100 : temperatue;
+	result->white = 100 - result->warm;
 }
 void light_ctrl_data_calculate_rgb(u32 color,  bright_data_t *result)
 {
@@ -307,9 +318,15 @@ void iotalink_light_ctrl_process(void)
 		{
 			case WHITE_MODE :
 
-
-				light_ctrl_data_calculate_cw(sg_light_ctrl_data.temper,&sg_light_ctrl_data.target_val);
-				sg_light_ctrl_data.target_val.white = 0u;
+				if (wct_direct) {
+					/* WCT 直传: buf[3]=白灯色值->cold(RGB混白), buf[4]=黄灯色值->warm(PWM×亮度) */
+					sg_light_ctrl_data.target_val.white = wct_cold;
+					sg_light_ctrl_data.target_val.warm  = wct_warm;
+				} else {
+					/* 非 WCT 直传: 按统一的暖光百分比语义计算冷/暖光.
+					 * 注意: 不要再强制 white=0, 否则冷光/RGB混白永远不亮. */
+					light_ctrl_data_calculate_cw(sg_light_ctrl_data.temper,&sg_light_ctrl_data.target_val);
+				}
 				printf(" c %d  w %d \n",sg_light_ctrl_data.target_val.white,sg_light_ctrl_data.target_val.warm);
 				wlt_light_set_rgbcw(sg_light_ctrl_data.target_val.white,sg_light_ctrl_data.target_val.warm,0,0,0);
 
@@ -549,7 +566,7 @@ void wlt_ble_app_control(u8 *buf, u16 length)
 
 			if(buf[2] ==1) //RGB
 			{
-	
+
 				light_mode_set(COLOR_MODE);
 				u32 rgb_color = buf[3]<<16|buf[4]<<8|buf[5];
 
@@ -558,12 +575,29 @@ void wlt_ble_app_control(u8 *buf, u16 length)
 
 
 			}
-			else
+			else if(buf[2] ==2) //W 白灯: buf[3]=白灯值(0-100, 越大越白). 冷光=buf[3], 暖光=100-buf[3]
 			{
+				wct_direct = 0;  /* 退出 WCT 直传, 走统一的暖光百分比公式 */
 				light_mode_set(WHITE_MODE);
-				//light_ctrl_data_calculate_cw();
-				light_temper_set(100-buf[3]);
-				// light_bright_set(buf[3]);
+				light_temper_set(100 - ((buf[3] > 100) ? 100 : buf[3]));
+			}
+			else if(buf[2] ==3) //CT 黄灯: buf[3]=黄灯/暖光百分比(0-100, 越大越暖)
+			{
+				wct_direct = 0;
+				light_mode_set(WHITE_MODE);
+				light_temper_set((buf[3] > 100) ? 100 : buf[3]);
+			}
+			else if(buf[2] ==4) //WCT: buf[3]=白灯值(RGB混白冷光), buf[4]=黄灯值(暖光PWM), 两者独立
+			{
+				/* 例: 1D 05 04 18 4C FF FF FF D1 -> 白24(混白), 黄76(暖光), 暖光实际占空比=76*bright/100 */
+				wct_cold = (buf[3] > 100) ? 100 : buf[3];
+				wct_warm = (buf[4] > 100) ? 100 : buf[4];
+				/* 同步 Matter 温度属性为暖光值; 直接赋值不走 light_temper_set, 避免它清掉 wct_direct.
+				 * 即便后续 Matter 属性回写触发 light_temper_set(wct_warm) 清掉标志, else 分支
+				 * 用新公式 warm=temper 也能得到正确结果, 不会反转. */
+				sg_light_ctrl_data.temper = wct_warm;
+				wct_direct = 1;
+				light_mode_set(WHITE_MODE);
 			}	 
 			break;	
 		case  6://律动效果
@@ -620,7 +654,7 @@ u32 color_list[] = {
    0x800080, // {"紫 (Violet)"
    0xFFFFFF} ; // {"白 (White)",
 // u8 write_list[]={100,0};
-u8 write_list[]={0,0};
+u8 write_list[]={100,0};
 
 
 void countdown_timer_cb(void *arv)

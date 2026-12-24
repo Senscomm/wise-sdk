@@ -58,7 +58,7 @@
 
 #include "iotalink.h"
 
-#define OTA_APP_VER     "0.9.0"
+#define OTA_APP_VER     "1.0.0"
 int demo_get_app_version()
 {
     int major, minor, patch;
@@ -1183,8 +1183,23 @@ static const char *demo_adm_event_id_to_string(enum adm_event_id id)
     return "ADM_EVENT_UNKNOWN";
 }
 
+/* 上电从 flash 恢复断电前的模式时, 跳过 Matter 栈初始化的默认白光切换.
+ * 产品由遥控器/BLE APP 控制, 只需恢复断电前状态:
+ * 返回 0(WHITE_MODE) 让 Matter 设白光(与断电前一致); 其余非0模式一律跳过,
+ * 保住断电前的彩光/场景/律动/自定义状态. */
+static u8 matter_skip_default_white(void)
+{
+    LIGHT_MODE_E m = light_mode_get();
+    return m;
+}
+
 static void matter_bulb_inital_state_set()
 {
+    if (matter_skip_default_white()) {
+        log_put(LOG_INFO "skip matter default white (restore power-off state)");
+        return;
+    }
+
     /* inital rgb = (255,255,255) */
     HsvColor_t hsv_init = RgbToHsv(0xFF, 0xFF, 0xFF);
 
@@ -1517,6 +1532,10 @@ static enum ada_err demo_color_control_cb(u8 post_change, u16 endpoint,
     /* Color mode */
     else if (attribute == ADM_COLOR_CONTROL_COLOR_MODE_AID)
     {
+        /* 恢复断电前状态时, 忽略 Matter 栈上电的默认 color-mode 回写 */
+        if (matter_skip_default_white())
+            return AE_OK;
+
         if (((*value == 0 || *value == 1) && strcmp(mode, "color"))
                 || (*value == 2 && strcmp(mode, "white"))) {
             strncpy(mode, *value == 2 ? "white" : "color", sizeof(mode));
